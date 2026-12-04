@@ -207,7 +207,7 @@ def main() -> None:
         ("규칙: 색 히스토그램 비용", variant(base, color_weight=30.0)),
         ("규칙 모두 (Hungarian+칼만+넓이+색)", variant(base, matcher="hungarian", use_kalman=True, size_gate=2.0,
                                                color_weight=30.0)),
-        # 조명 급변 대응 시도 (평가 4-4: CCTV 배치)
+        # 조명 급변 대응 시도 (보고서 7절: CCTV 배치)
         ("조명 대응: 전경 50% 넘으면 학습률 0.3", variant(base, motion={"relearn_ratio": 0.5, "relearn_rate": 0.3})),
     ]
     p("\n== 매칭 방법·규칙 비교 (같은 30개 장면) ==")

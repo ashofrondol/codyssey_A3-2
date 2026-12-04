@@ -48,7 +48,7 @@ class TrackerConfig:
     max_disappeared: int = 15     # 이 프레임 수보다 오래 안 보이면 ID 삭제 (25fps에서 0.6초)
     use_kalman: bool = False      # 칼만 필터로 다음 위치를 예측해 매칭 (보너스 4)
     trail_length: int = 64        # 화면에 그릴 궤적 점 개수
-    min_hits: int = 3             # 이 프레임 수 이상 매칭된 트랙에만 ID를 주고 화면/평가에 내보낸다 (깜빡이는 잡음 제거)
+    min_hits: int = 3             # 이 프레임 수 이상 매칭된 트랙에만 ID를 주고 화면/측정에 내보낸다 (깜빡이는 잡음 제거)
     # 아래 두 개는 "규칙을 더해 ID Switch를 막아 보는" 실험용 옵션이다(0이면 끈다).
     size_gate: float = 0.0        # 넓이가 이 배수 이상 바뀌면 같은 객체로 보지 않는다 (예: 2.0이면 0.5배~2배만 허용)
     color_weight: float = 0.0     # 색 히스토그램 차이(0~1)에 이 값(픽셀 단위)을 곱해 거리 비용에 더한다

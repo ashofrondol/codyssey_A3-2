@@ -2,7 +2,7 @@
 
 정답 파일에는 프레임마다 사람의 바운딩 박스(중심 xc, yc와 폭 w, 높이 h)와
 사람 고유 번호(object id), 움직임 상태(walking, active, inactive, running)가 들어 있다.
-평가 코드(evaluate.py)는 이 정답과 Tracker의 출력을 비교해 ID Switch와 추적 실패를 센다.
+측정 코드(evaluate.py)는 이 정답과 Tracker의 출력을 비교해 ID Switch와 추적 실패를 센다.
 """
 from __future__ import annotations
 
