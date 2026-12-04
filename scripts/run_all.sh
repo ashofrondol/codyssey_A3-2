@@ -15,3 +15,5 @@ uv run python experiments/exp_background.py         # 학습률, 모폴로지, �
 uv run python experiments/exp_feature_matching.py   # 특징점 매칭 표, sweep, 완화 시도
 uv run python experiments/exp_tracking.py           # 추적 성능 표, 매칭 방법·규칙 비교
 uv run python experiments/exp_app_demo.py           # 앱 동작(키, 침입 구역, TARGET DETECTED 구간별)
+uv run python experiments/exp_architecture.py       # 구조와 동작 원리 그림 (실제 프레임의 중간값)
+uv run --with scipy --with filterpy python experiments/exp_framework_compare.py   # 실제 라이브러리와 비교 (임시 설치)
