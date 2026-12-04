@@ -1,0 +1,151 @@
+"""핵심 로직 검사 (pytest 없이 실행): Hungarian 정답, Tracker 규칙, IoU, 측정 규칙, 침입 구역, 키 처리.
+
+실행: uv run python tests/test_core.py
+"""
+from __future__ import annotations
+
+import itertools
+import sys
+import tempfile
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from config import TrackerConfig  # noqa: E402
+from evaluate import PersonTimeline, count_failures, count_id_switches  # noqa: E402
+from hungarian import greedy, hungarian  # noqa: E402
+from main import handle_key  # noqa: E402
+from motion import Detection  # noqa: E402
+from tracker import Tracker, iou  # noqa: E402
+from zone import IntrusionZone  # noqa: E402
+
+PASSED = []
+
+
+def check(name: str, cond: bool) -> None:
+    if not cond:
+        raise AssertionError(name)
+    PASSED.append(name)
+    print(f"  통과  {name}")
+
+
+def det(cx, cy, w=20, h=40) -> Detection:
+    return Detection(int(cx - w / 2), int(cy - h / 2), w, h, cx, cy, w * h)
+
+
+def test_hungarian() -> None:
+    rng = np.random.default_rng(0)
+    worse = 0
+    trials = 2000
+    for _ in range(trials):
+        n, m = (int(v) for v in rng.integers(1, 6, 2))
+        c = rng.random((n, m)) * rng.choice([1, 100])
+        if n <= m:
+            best = min(sum(c[i, p[i]] for i in range(n)) for p in itertools.permutations(range(m), n))
+        else:
+            best = min(sum(c[p[j], j] for j in range(m)) for p in itertools.permutations(range(n), m))
+        h = hungarian(c)
+        assert len(h) == min(n, m) and len({r for r, _ in h}) == len(h) and len({k for _, k in h}) == len(h)
+        assert abs(sum(c[r, k] for r, k in h) - best) < 1e-9
+        worse += sum(c[r, k] for r, k in greedy(c)) > best + 1e-9
+    check(f"Hungarian이 무작위 비용 행렬 {trials}개에서 전수 탐색 최솟값과 일치", True)
+    print(f"        (같은 행렬에서 Greedy는 {worse}개({worse / trials * 100:.1f}%)에서 최솟값보다 컸다)")
+    check("Hungarian 예시 [[1,2],[2,100]] -> 합 4", hungarian([[1, 2], [2, 100]]) == [(0, 1), (1, 0)])
+    check("Greedy 예시 [[1,2],[2,100]] -> 합 101", greedy([[1, 2], [2, 100]]) == [(0, 0), (1, 1)])
+
+
+def test_iou() -> None:
+    check("IoU 같은 박스 = 1", abs(iou((0, 0, 10, 10), (0, 0, 10, 10)) - 1) < 1e-9)
+    check("IoU 절반 겹침 = 50/150", abs(iou((0, 0, 10, 10), (5, 0, 10, 10)) - 50 / 150) < 1e-9)
+    check("IoU 안 겹침 = 0", iou((0, 0, 10, 10), (20, 0, 10, 10)) == 0)
+
+
+def test_tracker() -> None:
+    cfg = TrackerConfig(max_distance=30, max_disappeared=3, min_hits=3)
+    t = Tracker(cfg)
+    for i in range(5):                               # 한 물체가 오른쪽으로 3픽셀씩 이동
+        vis = t.update([det(100 + 3 * i, 100)])
+    check("이동해도 같은 ID 유지 (ID 1)", [v.tid for v in vis] == [1])
+    check("궤적에 5개 점 저장", len(t.tracks[0].trail) == 5)
+    for _ in range(3):                               # 3프레임 안 보임: 아직 기억
+        t.update([])
+    check("max_disappeared(3) 이하로 안 보이면 트랙 유지", len(t.tracks) == 1)
+    vis = t.update([det(115, 100)])
+    check("다시 나타나면 같은 ID로 이어 붙임", [v.tid for v in vis] == [1])
+    for _ in range(4):
+        t.update([])
+    check("max_disappeared(3)를 넘으면 ID 삭제", len(t.tracks) == 0)
+    for _ in range(3):
+        vis = t.update([det(300, 100)])
+    check("새 물체는 min_hits(3) 뒤 새 ID 2", [v.tid for v in vis] == [2])
+    t2 = Tracker(cfg)
+    for _ in range(3):
+        t2.update([det(100, 100)])
+    vis = t2.update([det(200, 100)])                 # 100픽셀 점프: 거리 임계값 밖
+    check("거리 임계값보다 멀리 뛴 감지는 같은 ID로 잇지 않음", vis == [] and len(t2.tracks) == 2)
+
+
+def test_kalman_and_iou_tracker() -> None:
+    for kw in ({"use_kalman": True}, {"metric": "iou"}, {"matcher": "hungarian", "use_kalman": True}):
+        t = Tracker(TrackerConfig(max_distance=30, min_hits=2, **kw))
+        for i in range(20):
+            vis = t.update([det(50 + 4 * i, 100), det(300 - 4 * i, 200)])
+        check(f"{kw}: 두 물체가 떨어져 움직이면 ID 2개 유지", sorted(v.tid for v in vis) == [1, 2])
+
+
+def test_measurement_rules() -> None:
+    n, sw = count_id_switches([1] * 10 + [2] * 4 + [1] * 10)
+    check("4프레임만 다른 ID는 ID Switch 아님 (5프레임 기준)", n == 0)
+    n, sw = count_id_switches([1] * 10 + [None] * 3 + [2] * 5)
+    check("놓친 뒤 새 ID로 5프레임 유지되면 ID Switch 1회", n == 1 and sw == [(1, 2)])
+    n, _ = count_id_switches([1] * 6 + [2] * 6 + [1] * 6)
+    check("1 -> 2 -> 1 은 2회", n == 2)
+    tl = PersonTimeline(list(range(30)), [1] * 5 + [None] * 10 + [1] * 5 + [None] * 9 + [1], [False] * 30)
+    check("10프레임 연속 미검출은 실패 1회, 9프레임은 아님", count_failures(tl)[0] == 1)
+    tl = PersonTimeline(list(range(20)), [None] * 20, [False] * 5 + [True] * 10 + [False] * 5)
+    f, occ, occ_m = count_failures(tl)
+    check("50% 이상 가림 프레임은 실패에서 제외하고 연속을 끊음", f == 0 and occ == 10 and occ_m == 10)
+
+
+def test_zone_and_keys() -> None:
+    from tracker import Track
+    with tempfile.TemporaryDirectory() as d:
+        z = IntrusionZone(Path(d) / "log.csv")
+        import cv2
+        z.on_mouse(cv2.EVENT_LBUTTONDOWN, 10, 10, 0)
+        z.on_mouse(cv2.EVENT_MOUSEMOVE, 40, 30, 0)
+        z.on_mouse(cv2.EVENT_LBUTTONUP, 50, 40, 0)
+        check("마우스로 끌어서 구역 (10,10,40,30) 지정", z.rect == (10, 10, 40, 30))
+        inside = Track(key=0, bbox=(20, 15, 5, 5), centroid=(22, 17), area=25, tid=7)
+        outside = Track(key=1, bbox=(100, 100, 5, 5), centroid=(102, 102), area=25, tid=8)
+        check("구역에 들어온 ID 7만 경고", z.check([inside, outside], 5) == [7])
+        check("구역 안에 머무는 동안은 다시 경고하지 않음", z.check([inside, outside], 6) == [])
+        check("침입 로그 파일에 헤더 + 1줄", len((Path(d) / "log.csv").read_text().strip().splitlines()) == 2)
+        z.check([outside], 7)                                   # 한 프레임 안 보임(경계 흔들림, 감지 끊김)
+        check("잠깐(25프레임 이하) 나갔다 들어오면 다시 경고하지 않음", z.check([inside], 8) == [])
+        z.check([outside], 9)
+        check("25프레임보다 오래 밖에 있다 들어오면 다시 경고", z.check([inside], 40) == [7])
+        z.on_mouse(cv2.EVENT_RBUTTONDOWN, 0, 0, 0)
+        check("오른쪽 클릭으로 구역 지우기", z.rect is None)
+    st = {"quit": False, "paused": False, "snapshot": False, "show_mask": False}
+    handle_key(ord("p"), st)
+    check("p: 일시정지", st["paused"])
+    handle_key(ord("p"), st)
+    check("p 다시: 재개", not st["paused"])
+    handle_key(ord("s"), st)
+    check("s: 스냅샷 요청", st["snapshot"])
+    handle_key(-1, st)
+    check("입력 없음(-1): 상태 변화 없음", not st["quit"])
+    handle_key(ord("q"), st)
+    check("q: 종료", st["quit"])
+
+
+if __name__ == "__main__":
+    for fn in (test_hungarian, test_iou, test_tracker, test_kalman_and_iou_tracker, test_measurement_rules,
+               test_zone_and_keys):
+        print(fn.__name__)
+        fn()
+    print(f"\n모두 통과: {len(PASSED)}개")

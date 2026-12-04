@@ -1,0 +1,13 @@
+[project]
+name = "codyssey-a3-2"
+version = "0.1.0"
+description = "OpenCV 배경 차분과 거리 기반 Tracker로 영상 속 움직이는 객체 추적, 특징점 매칭으로 물체 재인식"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=2.0",
+    "opencv-python>=4.10",
+    "matplotlib>=3.8",
+]
+
+[tool.uv]
+package = false
