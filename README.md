@@ -13,6 +13,8 @@
 - [재현 방법](#재현-방법)
 - [모듈 구조](#모듈-구조)
 - [핵심 동작 설명](#핵심-동작-설명)
+- [구조와 동작 원리](#구조와-동작-원리)
+- [실제 프레임워크와 비교](#실제-프레임워크와-비교)
 - [파라미터 관리](#파라미터-관리)
 - [요구 사항별 위치](#요구-사항별-위치)
 - [할 일](#할-일)
@@ -154,6 +156,8 @@ uv run python src/main.py --source data/target/target_demo.mp4 --target data/tar
 | 특징점 매칭 실험 | `uv run python experiments/exp_feature_matching.py` | [logs/exp_feature_matching.log](logs/exp_feature_matching.log), `figures/feature_*.png` |
 | 추적 성능 측정 | `uv run python experiments/exp_tracking.py` | [logs/exp_tracking.log](logs/exp_tracking.log), [results/tracking_records.csv](results/tracking_records.csv) |
 | 앱 동작 확인 | `uv run python experiments/exp_app_demo.py` | [logs/exp_app_demo.log](logs/exp_app_demo.log), [logs/intrusion_demo.csv](logs/intrusion_demo.csv) |
+| 구조와 동작 원리 그림 | `uv run python experiments/exp_architecture.py` | [logs/exp_architecture.log](logs/exp_architecture.log), `figures/arch_*.png` |
+| 실제 라이브러리와 비교 | `uv run --with scipy --with filterpy python experiments/exp_framework_compare.py` | [logs/exp_framework_compare.log](logs/exp_framework_compare.log) |
 
 **시드와 결정성**: 학습이나 무작위 초기화가 없어서 같은 영상이면 같은 결과가 나온다. 무작위가 쓰이는 곳은 합성 장면의 잡음(`src/synth.py`, seed 0~4)과 Hungarian 검사의 무작위 행렬(seed 0)뿐이고 모두 고정했다. 배경 차분·특징점 실험은 개발 중 실행과 최종 실행의 숫자가 모두 같았다. **처리 속도(FPS)만은 컴퓨터 부하에 따라 달라진다.** 640×480에서 ORB 매칭까지 포함한 속도는 다른 작업이 많이 돌던 전체 실행에서 7.3fps, 부하가 적을 때 `exp_app_demo.py`만 돌리면 54.9fps, 침입 구역 수정 후 다시 돌린 현재 로그에서는 81.8fps(SIFT 16.9fps)로 실행마다 달랐다. 검출률·ID·이벤트 수 같은 다른 숫자는 실행마다 같았다.
 
@@ -177,7 +181,8 @@ codyssey_A3-2/
 │   ├── events.py           # 정답에서 측정 장면 고르기 (단일, 겹침, 정지)
 │   ├── evaluate.py         # 정답과 비교해 ID Switch·추적 실패·유지율 세기
 │   └── plotting.py         # 그래프 공통 설정 (AppleGothic, 마이너스 기호)
-├── experiments/            # exp_background, exp_feature_matching, exp_tracking, exp_app_demo
+├── experiments/            # exp_background, exp_feature_matching, exp_tracking, exp_app_demo,
+│                           # exp_architecture(동작 원리 그림), exp_framework_compare(라이브러리 비교)
 ├── scripts/                # download_data.py, make_target_video.py, run_all.sh
 ├── tests/test_core.py      # Hungarian, Tracker 규칙, 측정 규칙, 침입 구역, 키 처리 검사
 ├── logs/  results/  figures/   # 실행 결과 (저장소에 포함)
@@ -209,6 +214,139 @@ main.py (반복)                         pipeline.VideoAnalyzer.step(frame)
 **거리 행렬 매칭** ([`src/tracker.py`](src/tracker.py)): `distance_matrix()`가 트랙 n개 × 감지 m개 거리 행렬을 한 번에 계산한다 → `cost_matrix()`가 `max_distance`(40px)를 넘는 칸을 막는다 → `assign()`이 Greedy(기본) 또는 Hungarian으로 짝을 정한다 → `update()`가 짝 있는 트랙은 갱신, 짝 없는 트랙은 `disappeared`를 올리고 15프레임을 넘으면 삭제, 짝 없는 감지는 새 트랙으로 만들고 3프레임 이어지면 ID를 준다.
 
 **사라진 객체 vs 새 객체**: 기존 트랙인데 40px 안에 감지가 없으면 "사라짐 후보"로 15프레임(0.6초) 기억한다. 배경 차분은 한두 프레임씩 사람을 놓치기 때문에 바로 지우면 같은 사람이 새 ID를 받는다(사라짐 허용을 5프레임으로 줄이면 발급 ID가 289 → 386개로 늘었다). 살아 있는 어떤 트랙과도 40px 안에 없는 감지는 새 객체다. 깜빡이는 잡음에 ID를 쓰지 않도록 3프레임 이어진 뒤 ID를 준다.
+
+## 구조와 동작 원리
+
+이 프로젝트에는 **학습된 모델이 없다.** 사람이 정한 처리 단계가 순서대로 이어진 고정된 파이프라인이고, 조절 값은 `src/config.py`의 29개(학습률, 커널 크기, 거리 임계값 등)가 전부다. 이 값들도 데이터에서 배운 것이 아니라 실험을 보고 사람이 골랐다. 아래 그림과 숫자는 앱과 같은 코드를 실제 영상에 돌려 중간값을 꺼낸 것이다(`uv run python experiments/exp_architecture.py`, 출처 [logs/exp_architecture.log](logs/exp_architecture.log)).
+
+```
+프레임 ─▶ ① 배경 차분 ─▶ ② 열림·닫힘 ─▶ ③ 윤곽선·면적 필터 ─▶ 감지 목록 (박스, 중심점)
+                                                                   │
+           ┌───────────────────────────────────────────────────────┘
+           ▼
+  ④ 비용 행렬 (트랙 n개 × 감지 m개: 거리 또는 1 − IoU, 칼만이면 예측 위치 기준)
+  ⑤ 임계값 넘는 칸 막기 (40px / IoU 0.05)
+  ⑥ 할당 (Greedy 또는 Hungarian)
+  ⑦ 짝 있는 트랙: 위치 갱신·궤적 추가 / 짝 없는 트랙: 안 보인 프레임 +1 (15 넘으면 삭제)
+     짝 없는 감지: 새 후보 (3번 이어지면 새 ID)
+
+등록 이미지 + 프레임 ─▶ ORB 특징점·기술자 ─▶ 1등·2등 후보 ─▶ 비율 검사 ─▶ RANSAC 호모그래피 ─▶ inlier ≥ 15 이면 TARGET DETECTED
+```
+
+### 한 프레임에서 일어나는 일 (추적)
+
+`Meet_WalkSplit` 111프레임(384×288 = 110,592픽셀). 이 프레임에는 "ID 유지", "새 후보", "짝 없는 트랙"이 모두 나온다.
+
+![추적 한 바퀴](figures/arch_tracking_steps.png)
+
+| 단계 | 하는 일 | 이 프레임의 실제 값 |
+|---|---|---|
+| ① 배경 차분 | 픽셀마다 "평소 밝기 분포"를 기억해 두고, 벗어난 픽셀을 흰색으로 | 2.82%의 픽셀이 흰색 |
+| ② 열림 3 → 닫힘 7 | 3×3보다 작은 흰 점을 지우고, 7×7보다 작은 검은 틈을 메운다 | 1.86%로 줄어듦 |
+| ③ 윤곽선 → 박스·중심점 | 흰 덩어리마다 바깥선을 따라가 박스를 만들고, 덩어리 픽셀 좌표의 평균을 중심점으로 | 넓이 40 이상 덩어리 5개(d0~d4) |
+| ④ 거리 행렬 | 직전 트랙 5개 × 감지 5개의 중심점 거리 25칸 | 예: 트랙 T2(ID 1) (101.1, 171.1)과 d3 (101.9, 170.3) → √(0.8² + 0.8²) = 1.1px |
+| ⑤ 막기 | 40px보다 먼 칸은 짝이 될 수 없다 | 25칸 중 20칸 막힘. 트랙마다 남는 칸이 1개씩뿐이다 |
+| ⑥ Greedy 할당 | 가장 작은 칸부터 고르고, 고른 행과 열은 다시 쓰지 않는다 | 1.0(T5→d2), 1.1(T2→d3), 2.9(T6→d1), 7.4(T11→d0) 순서. 다음으로 작은 11.6(T3→d0)은 d0이 이미 쓰여서 못 고름 |
+| ⑦ 결과 | 짝 있는 트랙은 같은 ID 유지, 짝 없는 것은 따로 처리 | ID 1, 3, 4, 5 유지. T3(ID 2)는 짝 없음 → 안 보인 프레임 0 → 1(15까지 기억). d4는 가장 가까운 트랙도 45.3px라 막힘 → 새 후보 T14(3번 이어지면 ID) |
+
+### 칼만 필터: 다음 위치 예측 (`--kalman`)
+
+상태는 [x, y, 속도 x, 속도 y] 4개다. 매 프레임 감지를 보기 **전에** "다음 위치 = 지금 위치 + 속도"로 예측하고, 그 예측 위치로 거리 행렬을 만든다. 감지를 본 뒤에는 예측과 측정을 섞어 위치와 속도를 고친다. 섞는 비율은 "움직임이 얼마나 불규칙한가(Q)"와 "감지 중심점이 얼마나 흔들리나(R)"로 정해진다(`src/tracker.py` `make_kalman()`).
+
+![칼만 예측](figures/arch_kalman.png)
+
+| 다음 위치를 이렇게 정하면 | 실제 중심점과의 평균 거리 (Meet_WalkSplit, 트랙·프레임 1,495개) |
+|---|---|
+| 마지막으로 본 위치 그대로 (칼만 없음) | **1.90px** |
+| 칼만 예측 | 2.07px |
+
+예: 465프레임에서 직전 중심 (83.8, 205.4), 칼만 예측 (79.9, 205.7), 실제 (83.7, 205.7). 이 영상에서는 칼만 예측이 "그대로 두기"보다 오히려 조금 멀었다. CAVIAR 사람은 프레임당 1~2픽셀밖에 안 움직이고, 덩어리 모양이 바뀔 때마다 중심점이 몇 픽셀씩 튀어 속도 추정이 흔들리는 것으로 보인다(추정). 추적 측정에서도 칼만은 겹침 IDSW 16 → 17로 거의 차이가 없었다.
+
+### 특징점 매칭 한 바퀴
+
+등록 이미지 `box.png`(324×223) → 실제 사진 `box_in_scene.png`(512×384), ORB 기본값.
+
+![특징점 매칭 한 바퀴](figures/arch_feature_steps.png)
+
+| 단계 | 하는 일 | 실제 값 |
+|---|---|---|
+| 특징점 | 모서리처럼 주변과 밝기가 확 다른 점을 찾는다 | 등록 865개, 장면 1,000개(ORB 상한) |
+| 기술자 | 점 주변에서 정해진 256쌍의 픽셀 밝기를 비교해 0/1 256개로 요약 | 점마다 256비트 |
+| 1등·2등 후보 | 등록 점마다 장면에서 다른 비트 수(해밍 거리)가 가장 적은 점 2개 | 865쌍 |
+| 비율 검사 | 1등이 2등보다 확실히 가까울 때만(1등 < 0.75 × 2등) 인정 | 통과 42쌍. 예: 56 < 0.75 × 76 = 57.0 → 통과, 64 ≥ 0.75 × 67 = 50.2 → 헷갈려서 탈락 |
+| RANSAC 호모그래피 | 4쌍을 무작위로 골라 평면 변환(3×3)을 만들고, 5px 안에 맞는 쌍이 가장 많은 변환을 고른다 | inlier 40쌍, outlier 2쌍 |
+| 판정 | inlier 15개 이상이고 옮긴 사각형이 볼록하면 TARGET DETECTED | 40 ≥ 15 → 검출, 매칭률 40 / 865 = 4.6% |
+
+### 학습된 모델과 구조가 어떻게 다른가
+
+| | 이 프로젝트 | 딥러닝 기반 추적 (예: 검출기 + DeepSORT) |
+|---|---|---|
+| 사람 찾기 | 배경 차분: "평소와 밝기가 다른 곳". 사람인지는 모른다 | CNN 검출기: 많은 사진에서 배운 "사람 모양"을 찾는다. 배경이 필요 없다 |
+| 누구인지 구분 | 위치(중심점 거리, IoU)만 | 위치 + 박스 안 모습을 숫자 벡터로 바꾼 외형 특징 |
+| 물체 다시 찾기 | ORB: 사람이 정한 256쌍 밝기 비교 | 수많은 사진으로 학습한 기술자 |
+| 조절 값 | `config.py` 29개를 사람이 실험으로 정함 | 작은 모델도 수백만 개의 가중치를 데이터로 학습 |
+| 새 환경 | 사람 크기·fps·조명에 맞춰 값을 다시 고른다 | 비슷한 데이터가 학습에 있었으면 그대로, 없으면 다시 학습 |
+
+## 실제 프레임워크와 비교
+
+직접 구현한 부분을 실제 라이브러리와 **같은 입력**으로 비교했다. 비교용 라이브러리(scipy, filterpy)는 프로젝트 의존성에 넣지 않고 실험할 때만 임시로 설치한다.
+
+```bash
+uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
+```
+
+출처: [logs/exp_framework_compare.log](logs/exp_framework_compare.log) (scipy 1.18.1, filterpy 2.0.0, OpenCV 5.1.0). 시간은 한 번 실행의 중앙값이고, 컴퓨터 부하에 따라 달라진다.
+
+### 측정 결과
+
+**1. Hungarian: `src/hungarian.py` vs `scipy.optimize.linear_sum_assignment`**
+
+| 행렬 크기 | 총비용 일치 | Greedy가 더 큰 합을 낸 행렬 | 내 구현 | scipy | Greedy |
+|---|---|---|---|---|---|
+| 3×3 (500개) | 500/500 | 176/500 | 115µs | 2.6µs | 7µs |
+| 5×5 (500개) | 500/500 | 339/500 | 258µs | 2.9µs | 11µs |
+| 5×8 / 8×5 (각 500개) | 500/500, 500/500 | 236, 234 | 211µs, 190µs | 2.7µs, 3.1µs | 10µs, 11µs |
+| 10×10 (300개) | 300/300 | 291/300 | 729µs | 3.5µs | 37µs |
+| 50×50 (50개) | 50/50 | 50/50 | 7,414µs | 82µs | 744µs |
+| 100×100 (20개) | 20/20 | 20/20 | 24,566µs | 370µs | 2,444µs |
+| 200×200 (5개) | 5/5 | 5/5 | 72,459µs | 1,500µs | 12,338µs |
+
+- 무작위 행렬 2,375개 모두에서 총비용이 scipy와 같았다. 실제 Tracker가 Meet_WalkSplit에서 만든 비용 행렬 559개(막힌 칸 1e6 포함, 최대 7×6)에서는 고른 짝까지 모두 같았다.
+- 속도는 scipy가 44~208배 빠르다. 같은 수학이지만 scipy는 C++로 짠 최단 증가 경로 방식이고, 내 구현은 행마다 Python 반복문을 돈다. 다만 이 과제의 행렬은 7×6 이하라, 5×5에서 0.26ms, 10×10에서도 0.73ms로 25fps 한 프레임 시간(40ms)의 2% 미만이다.
+- 막힌 칸 처리가 다르다. scipy에 무한대(inf)를 주면 짝을 다 채울 수 없을 때 `ValueError: cost matrix is infeasible`로 멈춘다. 내 구현은 막힌 칸을 큰 수(1e6)로 두고 일단 짝을 다 채운 뒤 1e6짜리 짝을 버린다(`src/tracker.py` `assign()`). scipy를 쓸 때도 같은 방법(큰 수로 막고 나중에 버리기)을 써야 한다.
+
+**2. 칼만 필터: `cv2.KalmanFilter`(앱이 쓰는 것) vs `filterpy.kalman.KalmanFilter`**
+
+같은 행렬(F, H, Q, R, 초기 P)에 CAVIAR 정답 사람 1의 중심점 404개를 차례로 넣었다. 예측값 차이는 최대 1.93 × 10⁻⁵px로 같은 계산이다(차이는 OpenCV가 32비트, filterpy가 64비트 소수를 써서 생긴 반올림). 한 단계(예측 + 보정) 시간은 cv2 10.8µs, filterpy 51.4µs다.
+
+**3. 단일 객체 추적: 내 Tracker vs OpenCV 내장 `cv2.TrackerMIL`**
+
+| | 내 Tracker | `cv2.TrackerMIL` |
+|---|---|---|
+| 시작할 때 받는 것 | 없음 (배경 차분으로 스스로 찾음) | 첫 프레임의 정답 박스 |
+| 따라가는 수 | 화면의 모든 움직이는 물체 | 처음 받은 물체 1개 |
+| 단일 객체 이동 10개 장면 평균 | 유지율 **90.3%** | 정답을 잡은 프레임 **86.9%** |
+| 속도 (영상 읽기 포함, 화면 출력 제외) | 341.5fps ([logs/exp_app_demo.log](logs/exp_app_demo.log), Meet_WalkSplit 전체) | 17fps (10개 장면 평균) |
+
+장면별로는 MIL이 앞선 곳(Meet_Split_3rdGuy 58.4% vs 78.2%)과 뒤진 곳(Walk3 100% vs 74.1%)이 섞여 있다. MIL은 박스 안 모습으로 분류기를 계속 고쳐 가며 따라가므로 움직임이 없어도 놓치지 않지만, 박스가 조금씩 배경 쪽으로 미끄러지면 다시 돌아오기 어렵다(일반적인 성질이며, 장면별 원인은 확인하지 않았다). 두 숫자는 계산이 조금 다르다(내 쪽은 "가장 많이 붙은 ID로 잡힌 비율", MIL은 ID가 하나뿐이라 "잡힌 비율").
+
+### 계산식·기본값·기능 비교
+
+실제 추적기의 기본값은 각 공식 구현 코드(아래 참고 자료의 저장소, 2026-12-04 확인)에 적힌 값이다. SORT, DeepSORT, ByteTrack은 이 저장소에서 실행해 보지 않았다.
+
+| 항목 | 이 프로젝트 | 실제 라이브러리·추적기 | 같은 점 / 다른 점 |
+|---|---|---|---|
+| 할당 | NumPy Hungarian(퍼텐셜 방식, O(n²m)) 또는 Greedy. 기본은 Greedy | `scipy.optimize.linear_sum_assignment`(C++), SORT·DeepSORT·ByteTrack은 이것이나 `lap` 같은 할당 라이브러리를 쓴다 | 답은 같다(위 측정). 속도와 inf 처리가 다르다 |
+| 비용 | 중심점 거리(기본) 또는 1 − IoU | SORT·ByteTrack: 1 − IoU. DeepSORT: 외형 코사인 거리 + 칼만 마할라노비스 거리로 거르기 | 이 프로젝트는 위치만 쓴다. DeepSORT만 외형을 쓴다 |
+| IoU 박스 형식 | (x, y, 폭, 높이) | SORT·ByteTrack·`torchvision.ops.box_iou`: (x1, y1, x2, y2) | 식은 같고 입력 형식만 다르다 |
+| 짝 기준 | 거리 40px 이하, IoU 0.05 이상 | SORT: IoU 0.3 이상. DeepSORT: 1 − IoU 0.7 이하(IoU 0.3 이상), 외형 코사인 거리 0.2 이하. ByteTrack: 1 − IoU 0.8 이하(IoU 0.2 이상, match_thresh), 두 번째 연결은 0.5 이하 | 이 프로젝트는 감지 박스가 들쭉날쭉해 IoU 기준을 낮게 잡았다 |
+| 칼만 상태 | [x, y, 속도 x, 속도 y] 4개, Q·R 고정 | SORT: [중심 x, y, 넓이, 가로세로비, 각 속도 3개] 7개. DeepSORT·ByteTrack: [x, y, 가로세로비, 높이, 각 속도] 8개, 잡음을 박스 높이에 비례 | 이 프로젝트는 크기 변화를 예측하지 않는다 |
+| 사라짐 허용 | 15프레임 | SORT max_age 1, DeepSORT max_age 30, ByteTrack track_buffer 30 | SORT는 검출기가 거의 안 놓쳐서 1이면 된다. 배경 차분은 자주 놓쳐서 5로 줄이면 발급 ID가 289 → 386개로 늘었다 |
+| ID 부여 | 3번 이어지면 (min_hits 3) | SORT min_hits 3, DeepSORT n_init 3 | 같다 |
+| 낮은 점수 감지 | 개념 없음 (면적 40 미만은 버림) | ByteTrack: 점수 0.5 넘는 감지로 먼저 잇고, 남은 트랙을 점수 0.1~0.5 감지로 한 번 더 잇는다 | 가려져 흐릿해진 사람을 살리는 방법. 배경 차분에는 "점수"가 없다 |
+| 감지기 | MOG2 배경 차분 (OpenCV 함수 그대로) + 직접 구현 absdiff | 학습된 CNN 검출기 (SORT 논문은 Faster R-CNN, ByteTrack은 YOLOX) | 가장 큰 차이. 추적 규칙보다 감지 품질이 결과를 좌우한다 |
+| 단일 물체 추적 | 해당 없음 | OpenCV `TrackerMIL`(학습 파일 없이 동작), `TrackerNano`·`TrackerVit`·`TrackerDaSiamRPN`(딥러닝 모델 파일 필요) | MIL만 측정했다 |
+| 특징점 매칭 | OpenCV ORB·SIFT·BFMatcher·findHomography를 그대로 쓰고, 비율 검사·판정 기준·여러 장 등록만 직접 짬 | 학습된 특징점·매칭기 (예: SuperPoint, LightGlue) | 측정하지 않음 |
 
 ## 파라미터 관리
 
@@ -333,4 +471,7 @@ main.py (반복)                         pipeline.VideoAnalyzer.step(frame)
 - E. Rublee 외, "ORB: An efficient alternative to SIFT or SURF" (ICCV 2011)
 - D. Lowe, "Distinctive Image Features from Scale-Invariant Keypoints" (IJCV 2004) — SIFT, 비율 검사
 - H. Kuhn, "The Hungarian Method for the Assignment Problem" (1955)
-- N. Wojke 외, "Simple Online and Realtime Tracking with a Deep Association Metric" (DeepSORT, 2017)
+- N. Wojke 외, "Simple Online and Realtime Tracking with a Deep Association Metric" (DeepSORT, 2017) — 공식 구현 [nwojke/deep_sort](https://github.com/nwojke/deep_sort)
+- A. Bewley 외, "Simple Online and Realtime Tracking" (SORT, 2016) — 공식 구현 [abewley/sort](https://github.com/abewley/sort)
+- Y. Zhang 외, "ByteTrack: Multi-Object Tracking by Associating Every Detection Box" (ECCV 2022) — 공식 구현 [ifzhang/ByteTrack](https://github.com/ifzhang/ByteTrack)
+- [scipy.optimize.linear_sum_assignment](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html), [filterpy](https://filterpy.readthedocs.io/)

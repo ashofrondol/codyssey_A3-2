@@ -1,0 +1,35 @@
+== 1. Hungarian: src/hungarian.py vs scipy 1.18.1 linear_sum_assignment ==
+크기 | 행렬 수 | 총비용 일치 | Greedy가 더 큰 합 | 내 구현 시간 | scipy 시간 | Greedy 시간  (시간 = 한 번 푸는 데 걸린 중앙값)
+3x3 | 500 | 500/500 | 176/500 | 115us | 2.6us | 7us
+5x5 | 500 | 500/500 | 339/500 | 258us | 2.9us | 11us
+5x8 | 500 | 500/500 | 236/500 | 211us | 2.7us | 10us
+8x5 | 500 | 500/500 | 234/500 | 190us | 3.1us | 11us
+10x10 | 300 | 300/300 | 291/300 | 729us | 3.5us | 37us
+50x50 | 50 | 50/50 | 50/50 | 7,414us | 82.0us | 744us
+100x100 | 20 | 20/20 | 20/20 | 24,566us | 370.1us | 2,444us
+200x200 | 5 | 5/5 | 5/5 | 72,459us | 1,499.5us | 12,338us
+실제 Tracker 비용 행렬 559개 (Meet_WalkSplit, 크기 1~7 x 1~6): 고른 짝이 다른 프레임 0개, 총비용이 다른 프레임 0개
+  (총비용이 같은데 짝이 다르면 '합이 같은 다른 답'이 있었다는 뜻이다)
+막힌 칸을 inf로 준 [[1, inf], [inf, inf]] -> scipy: ValueError: cost matrix is infeasible
+같은 행렬을 1e6으로 막으면 -> 내 구현 [(0, 0), (1, 1)], 막힌 짝을 버리면 [(0, 0)]
+
+== 2. 칼만 필터: cv2.KalmanFilter (OpenCV 5.1.0) vs filterpy 2.0.0 ==
+정답 사람 1의 중심점 404개를 차례로 넣음 (같은 F, H, Q, R, 초기 P)
+  예측값 최대 차이 1.93e-05px, 보정값 최대 차이 1.95e-05px  (OpenCV는 float32, filterpy는 float64)
+  예측+보정 한 단계: cv2 10.8us, filterpy 51.4us
+
+== 3. 단일 객체 이동 10개 장면: 내 Tracker vs OpenCV 내장 cv2.TrackerMIL ==
+MIL은 시작 프레임의 정답 박스를 받아 그 한 물체만 따라간다. 내 Tracker는 아무것도 받지 않고 감지부터 한다.
+잡은 비율 = 정답 박스를 '잡았다'(IoU 0.2 이상 또는 정답 중심이 박스 안, 박스가 정답의 3배 이하)고 본 프레임 비율
+영상 | 프레임 | 내 Tracker 유지율 (results/tracking_records.csv) | MIL 잡은 비율 | MIL 속도
+Meet_WalkSplit | 346-403 | 81.0% | 93.0% | 17fps
+Meet_Split_3rdGuy | 587-711 | 58.4% | 78.2% | 17fps
+Meet_WalkTogether2 | 40-117 | 100.0% | 90.9% | 18fps
+Fight_RunAway1 | 40-89 | 98.0% | 95.9% | 18fps
+Fight_RunAway2 | 82-146 | 84.6% | 90.6% | 16fps
+Walk1 | 40-100 | 100.0% | 100.0% | 16fps
+Walk2 | 76-127 | 100.0% | 78.4% | 17fps
+Walk3 | 146-200 | 100.0% | 74.1% | 15fps
+Browse1 | 109-224 | 81.0% | 75.7% | 20fps
+Browse2 | 148-221 | 100.0% | 91.8% | 19fps
+평균: 내 Tracker 90.3% / MIL 86.9%, MIL 평균 17fps
