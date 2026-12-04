@@ -14,7 +14,7 @@
 - [모듈 구조](#모듈-구조)
 - [핵심 동작 설명](#핵심-동작-설명)
 - [파라미터 관리](#파라미터-관리)
-- [평가 항목별 위치](#평가-항목별-위치)
+- [요구 사항별 위치](#요구-사항별-위치)
 - [할 일](#할-일)
 - [보너스 과제](#보너스-과제)
 - [데이터셋](#데이터셋)
@@ -227,29 +227,24 @@ main.py (반복)                         pipeline.VideoAnalyzer.step(frame)
 
 **새 영상이나 새 환경에서 고칠 곳**: (1) `--source` 경로, (2) 사람 크기에 맞춰 `min_area`와 커널, (3) 프레임당 이동 거리에 맞춰 `max_distance`, (4) fps에 맞춰 `max_disappeared`, (5) 조명 환경에 맞춰 `learning_rate`(필요하면 `relearn_ratio`). 카메라가 움직이면 배경 차분 자체가 맞지 않는다. 측정까지 하려면 `experiments/exp_tracking.py`의 `VIDEO_ORDER`와 정답 파일 읽기(`src/groundtruth.py`)를 새 데이터에 맞춘다.
 
-## 평가 항목별 위치
+## 요구 사항별 위치
 
-| 평가 항목 | 확인할 곳 |
-|---|---|
-| 1-1 에러 없이 시작, FPS 실시간 표시 | `src/main.py` `run()`, `src/overlay.py` `draw()`, [figures/app_intrusion.png](figures/app_intrusion.png) |
-| 1-2 박스·고유 ID·ID 유지·궤적 | [figures/tracking_examples.png](figures/tracking_examples.png) (단일 이동 ID 1 유지), `Track.trail` |
-| 1-3 q/s/p, 입력 없이도 안정 | `handle_key()`, [logs/exp_app_demo.log](logs/exp_app_demo.log), [logs/test_core.log](logs/test_core.log) |
-| 1-4 TARGET DETECTED | [figures/app_snapshot_2.png](figures/app_snapshot_2.png), [logs/exp_app_demo.log](logs/exp_app_demo.log) 구간별 검출률 |
-| 1-5 ID Switch, 조건별 실패율 표와 측정 기준 | [report.md 0절](report.md#0-실험-조건-영상명-조건-라벨-측정-방법), [1절](report.md#1-추적-성능-측정-결과) |
-| 1-6 한계와 딥러닝 결론 (실험 근거) | [report.md 6절](report.md#6-딥러닝이-필요한-이유), [8절](report.md#8-결론) |
-| 2-1 Tracker 분리와 역할 분담 | [핵심 동작 설명](#핵심-동작-설명), `src/tracker.py`, `src/pipeline.py` |
-| 2-2 기능별 모듈 분리 기준 | [모듈 구조](#모듈-구조) |
-| 2-3 파라미터 관리 | [파라미터 관리](#파라미터-관리), `src/config.py` |
-| 2-4 영상을 바꿀 때 고칠 곳 | [파라미터 관리](#파라미터-관리) 마지막 문단 |
-| 3-1 학습률을 바꾸면 감지 결과가 어떻게 | [report.md 3절](report.md#3-배경-모델링의-한계), [figures/background_lr_masks.png](figures/background_lr_masks.png) |
-| 3-2 거리 행렬 매칭 코드 | `src/tracker.py` `distance_matrix()`, `cost_matrix()`, `assign()`, `update()` |
-| 3-3 사라진 객체 vs 새 객체 기준 | [핵심 동작 설명](#핵심-동작-설명), `src/tracker.py` 맨 위 설명 |
-| 3-4 모폴로지 이유와 커널 크기 실험 | `clean_mask()`, [figures/background_morphology.png](figures/background_morphology.png), [report.md 3절](report.md#모폴로지-커널과-기타-설정) |
-| 4-1 겹침 ID Switch 원인, 규칙으로 안 되는 이유 | [report.md 4절](report.md#4-거리-기반-추적의-본질적-한계) |
-| 4-2 학습률 낮을 때·높을 때 실패 사례 | [report.md 3절](report.md#느린-변화와-빠른-변화의-트레이드오프) |
-| 4-3 ORB/SIFT 회전·가림 약점, 완화 시도 수치 | [report.md 5절](report.md#5-hand-crafted-feature의-한계) |
-| 4-4 CCTV 배치 시 먼저 실패할 조건과 대응 | [report.md 7절](report.md#7-cctv-보안-환경에-배치한다면) |
-| 4-5 딥러닝이 각 문제를 어떻게 완화하나 | [report.md 6절](report.md#6-딥러닝이-필요한-이유), [STUDY.md 10단계](STUDY.md#10단계-왜-딥러닝이-필요한가) |
+과제 명세의 기능 요구 사항마다 구현한 코드와 확인할 결과를 모았다.
+
+| 요구 사항 | 코드 | 결과 |
+|---|---|---|
+| 영상 입력 (웹캠, 비디오 파일) | `src/main.py` `open_source()`, `run()` | [figures/app_intrusion.png](figures/app_intrusion.png) |
+| FPS 계산·표시 | `src/main.py` `run()`, `src/overlay.py` `draw()` | [logs/exp_app_demo.log](logs/exp_app_demo.log) |
+| 키보드 `q`·`s`·`p` | `src/main.py` `handle_key()` | [logs/exp_app_demo.log](logs/exp_app_demo.log), [logs/test_core.log](logs/test_core.log) |
+| 배경 차분 (MOG2, absdiff), 학습률 비교 | `src/motion.py` `BackgroundModel` | [report.md 3절](report.md#3-배경-모델링의-한계), [figures/background_lr_masks.png](figures/background_lr_masks.png) |
+| 모폴로지 열림·닫힘 | `src/motion.py` `clean_mask()` | [report.md 3절](report.md#모폴로지-커널과-기타-설정), [figures/background_morphology.png](figures/background_morphology.png) |
+| 윤곽선, 면적 필터, 박스, 중심점 | `src/motion.py` `detect_objects()` | [logs/exp_background.log](logs/exp_background.log) |
+| Tracker 분리, 거리 행렬, 매칭, ID 삭제·부여, 궤적 | `src/tracker.py` `distance_matrix()`, `cost_matrix()`, `assign()`, `update()`, `Track.trail` | [핵심 동작 설명](#핵심-동작-설명), [figures/tracking_examples.png](figures/tracking_examples.png) |
+| 모듈 구조와 파라미터 관리 | `src/pipeline.py`, `src/config.py` | [모듈 구조](#모듈-구조), [파라미터 관리](#파라미터-관리) |
+| 특징점 매칭, TARGET DETECTED | `src/feature_match.py` `TargetMatcher` | [figures/app_snapshot_2.png](figures/app_snapshot_2.png), [logs/exp_app_demo.log](logs/exp_app_demo.log) |
+| 정량 측정 (ID Switch, 추적 실패, 조건별 실패율) | `src/evaluate.py`, `src/events.py`, `experiments/exp_tracking.py` | [report.md 0절](report.md#0-실험-조건-영상명-조건-라벨-측정-방법), [1절](report.md#1-추적-성능-측정-결과), [results/tracking_records.csv](results/tracking_records.csv) |
+| 특징점 매칭 성능 측정 | `experiments/exp_feature_matching.py` | [report.md 2절](report.md#2-특징점-매칭-성능-측정) |
+| 분석 보고서 ③~⑥ | | [report.md 3~6절](report.md#3-배경-모델링의-한계), [7절 CCTV](report.md#7-cctv-보안-환경에-배치한다면), [8절 결론](report.md#8-결론), [STUDY.md 10단계](STUDY.md#10단계-왜-딥러닝이-필요한가) |
 
 ## 할 일
 
