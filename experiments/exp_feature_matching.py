@@ -10,6 +10,8 @@
 - 매칭률 = 매칭된 특징점 수 / 추출된 특징점 수
 - 성공: inlier 15개 이상 + 찾은 사각형이 정상 (TARGET DETECTED 조건과 같음)
 - 꼭짓점 오차: 찾은 네 꼭짓점과 정답 꼭짓점의 평균 거리(픽셀). 성공했는데 엉뚱한 곳이면 커진다.
+- 가림: 왼쪽·오른쪽·위·아래 네 방향에서 각각 가려 평균을 낸다. 등록 이미지의 특징점이 한쪽에 몰려 있으면
+  한 방향만 가렸을 때 결과가 그 위치에 좌우되기 때문이다(방향별 결과도 로그에 남긴다).
 
 실행: uv run python experiments/exp_feature_matching.py   (결과: logs/, results/, figures/)
 """
@@ -28,7 +30,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from config import FeatureConfig  # noqa: E402
 from feature_match import TargetMatcher  # noqa: E402
 from plotting import save, setup_korean  # noqa: E402
-from synth import corner_error, place  # noqa: E402
+from synth import OCCLUSION_SIDES, corner_error, place  # noqa: E402
 
 TARGET = ROOT / "data" / "target" / "box.png"
 REAL_SCENE = ROOT / "data" / "target" / "box_in_scene.png"
@@ -57,10 +59,13 @@ def background() -> np.ndarray:
 
 
 def evaluate(matcher: TargetMatcher, bg: np.ndarray, kw: dict, seeds=range(5)) -> dict:
-    """잡음 seed 5개로 반복해 평균을 낸다 (잡음 한 번에 따른 우연을 줄이려고)."""
+    """잡음 seed 5개로 반복해 평균을 낸다 (잡음 한 번에 따른 우연을 줄이려고).
+    가림이 있고 방향을 정하지 않았으면 네 방향 x seed 5개 = 20장면의 평균이다."""
     rows = []
-    for s in seeds:
-        scene, quad = place(target_img, bg, scale=SCALE, seed=s, **kw)
+    sides = OCCLUSION_SIDES if kw.get("occlusion", 0) > 0 and "occ_side" not in kw else (None,)
+    for s, side in ((s, side) for side in sides for s in seeds):
+        extra = {} if side is None else {"occ_side": side}
+        scene, quad = place(target_img, bg, scale=SCALE, seed=s, **kw, **extra)
         r = matcher.match(scene)
         rows.append((r.target_keypoints, r.frame_keypoints, r.good_matches, r.inliers, r.detected,
                      corner_error(r.corners, quad)))
@@ -111,6 +116,25 @@ def main() -> None:
         for row in table:
             w.writerow({k: (round(v, 4) if isinstance(v, float) else v) for k, v in row.items()})
 
+    # ---------------------------------------------------------------- ①-2 가림 방향별
+    h_t, w_t = target_img.shape
+    p("\n== 등록 이미지 특징점이 어디에 있나 (가림 방향에 따라 결과가 달라지는 이유) ==")
+    for method in ("orb", "sift"):
+        m = TargetMatcher(target_img, FeatureConfig(method=method))
+        xs = np.array([k.pt[0] for k in m.templates[0][0]])
+        ys = np.array([k.pt[1] for k in m.templates[0][0]])
+        p(f"{method.upper()} {len(xs)}개: 왼쪽 절반 {(xs < w_t / 2).mean() * 100:.1f}% / 오른쪽 절반 {(xs >= w_t / 2).mean() * 100:.1f}% / "
+          f"위 절반 {(ys < h_t / 2).mean() * 100:.1f}% / 아래 절반 {(ys >= h_t / 2).mean() * 100:.1f}%")
+    p("\n== 가림 방향별 (inlier 평균 / 성공률, seed 5개) ==")
+    p("방법 가림 | " + " | ".join(OCCLUSION_SIDES) + " | 네 방향 평균")
+    for method in ("orb", "sift"):
+        m = TargetMatcher(target_img, FeatureConfig(method=method))
+        for frac in (0.3, 0.5, 0.7):
+            res = [evaluate(m, bg, {"occlusion": frac, "occ_side": s}) for s in OCCLUSION_SIDES]
+            avg = evaluate(m, bg, {"occlusion": frac})
+            p(f"{method.upper()} {frac * 100:.0f}% | " + " | ".join(f"{r['inliers']:.1f}/{r['success'] * 100:.0f}%" for r in res)
+              + f" | {avg['inliers']:.1f}/{avg['success'] * 100:.0f}%")
+
     # ---------------------------------------------------------------- ② 각도·가림 sweep 그래프
     sweeps = {
         "평면 회전 (도)": ("inplane", list(range(0, 181, 15))),
@@ -138,7 +162,7 @@ def main() -> None:
         ax.legend()
     axes[0].set_title("평면 회전: ORB·SIFT 모두 방향을 보정한다")
     axes[1].set_title("3D 회전: 50~60도부터 무너진다")
-    axes[2].set_title("가림: SIFT는 꾸준히 줄고, ORB는 70%에서 급락")
+    axes[2].set_title("가림 (네 방향 평균)")
     save(fig, ROOT / "figures" / "feature_sweep.png")
     p("\n== sweep (값, inlier 평균, 성공률) ==")
     for (label, method), pts in sweep_log.items():
@@ -178,7 +202,7 @@ def main() -> None:
     m = TargetMatcher(target_img, FeatureConfig(method="orb"))
     tiles = []
     for name, kw in [("정면", {}), ("60도 회전 (평면)", {"inplane": 60}), ("60도 회전 (3D)", {"yaw": 60}),
-                     ("50% 가림", {"occlusion": 0.5})]:
+                     ("50% 가림 (왼쪽)", {"occlusion": 0.5, "occ_side": "left"})]:
         scene, quad = place(target_img, bg, scale=SCALE, **kw)
         r = m.match(scene)
         vis = cv2.cvtColor(scene, cv2.COLOR_GRAY2BGR)

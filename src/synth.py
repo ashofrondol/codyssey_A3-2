@@ -28,24 +28,39 @@ def yaw_corners(w: int, h: int, yaw_deg: float, dist_ratio: float = 2.5) -> np.n
     return np.float32(pts)
 
 
-def occlude(img: np.ndarray, frac: float, rng: np.random.Generator) -> np.ndarray:
-    """물체 오른쪽부터 넓이의 frac만큼을 회색 종이(약한 잡음 포함)로 덮는다."""
+OCCLUSION_SIDES = ("left", "right", "top", "bottom")
+
+
+def occlude(img: np.ndarray, frac: float, rng: np.random.Generator, side: str = "right") -> np.ndarray:
+    """물체의 side 쪽부터 넓이의 frac만큼을 회색 종이(약한 잡음 포함)로 덮는다.
+
+    가리는 방향에 따라 결과가 크게 달라진다. box.png의 ORB 특징점은 90.6%가 왼쪽 절반에 몰려 있어서,
+    오른쪽 50%를 가리면 특징점이 9.4%만 사라지고 왼쪽 50%를 가리면 90.6%가 사라진다.
+    그래서 실험(exp_feature_matching.py)은 네 방향을 모두 가려 평균을 낸다."""
     out = img.copy()
     if frac <= 0:
         return out
     h, w = out.shape[:2]
-    cut = int(round(w * (1 - frac)))
-    patch = np.clip(170 + rng.normal(0, 4, out[:, cut:].shape), 0, 255).astype(out.dtype)
-    out[:, cut:] = patch
+    if side == "right":
+        region = (slice(None), slice(int(round(w * (1 - frac))), None))
+    elif side == "left":
+        region = (slice(None), slice(0, int(round(w * frac))))
+    elif side == "bottom":
+        region = (slice(int(round(h * (1 - frac))), None), slice(None))
+    elif side == "top":
+        region = (slice(0, int(round(h * frac))), slice(None))
+    else:
+        raise ValueError(f"알 수 없는 가림 방향: {side}")
+    out[region] = np.clip(170 + rng.normal(0, 4, out[region].shape), 0, 255).astype(out.dtype)
     return out
 
 
 def place(target: np.ndarray, background: np.ndarray, *, scale: float = 1.0, inplane: float = 0.0,
-          yaw: float = 0.0, occlusion: float = 0.0, center: tuple[float, float] | None = None,
+          yaw: float = 0.0, occlusion: float = 0.0, occ_side: str = "right", center: tuple[float, float] | None = None,
           gain: float = 1.0, noise: float = 3.0, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
     """target을 변형해 background에 붙인 장면과, 장면 위 물체의 네 꼭짓점(정답)을 돌려준다."""
     rng = np.random.default_rng(seed)
-    obj = occlude(target, occlusion, rng)
+    obj = occlude(target, occlusion, rng, occ_side)
     h, w = obj.shape[:2]
     bh, bw = background.shape[:2]
     cx, cy = center if center is not None else (bw / 2, bh / 2)

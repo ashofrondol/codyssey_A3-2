@@ -30,6 +30,39 @@ ROOT = Path(__file__).resolve().parent.parent
 WINDOW = "A3-2 tracker"
 
 
+def zone_arg(text: str) -> tuple[int, int, int, int]:
+    """--zone "x,y,w,h": 정수 4개, 폭과 높이는 0보다 커야 한다. 틀리면 argparse가 사용법과 함께 알려 준다."""
+    try:
+        vals = tuple(int(v) for v in text.split(","))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"정수 4개 x,y,w,h 형식이어야 합니다: {text!r}")
+    if len(vals) != 4 or vals[2] <= 0 or vals[3] <= 0 or vals[0] < 0 or vals[1] < 0:
+        raise argparse.ArgumentTypeError(f"x,y,w,h 4개(x,y >= 0, w,h > 0)여야 합니다: {text!r}")
+    return vals
+
+
+def keys_arg(text: str) -> dict[int, int]:
+    """--keys "30:s,60:p": 루프 회차(0 이상 정수)와 글자 1개의 쌍."""
+    out = {}
+    for part in text.split(","):
+        tick, sep, k = part.partition(":")
+        if not sep or not tick.strip().isdigit() or len(k) != 1:
+            raise argparse.ArgumentTypeError(f"'회차:글자1개' 쌍을 쉼표로 이어야 합니다 (예: 30:s,60:p): {part!r}")
+        out[int(tick)] = ord(k)
+    return out
+
+
+def light_arg(text: str) -> list[tuple[int, float]]:
+    """--light "200:0.6,400:1.0": 프레임(0 이상 정수)과 밝기 배수(0 이상)의 쌍."""
+    try:
+        sched = parse_schedule(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'프레임:밝기배수' 쌍을 쉼표로 이어야 합니다 (예: 200:0.6): {text!r}")
+    if any(f < 0 or g < 0 for f, g in sched):
+        raise argparse.ArgumentTypeError(f"프레임과 밝기 배수는 0 이상이어야 합니다: {text!r}")
+    return sched
+
+
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="배경 차분 + 거리 기반 Tracker + 특징점 매칭")
     p.add_argument("--source", default="0", help="비디오 파일 경로 또는 웹캠 번호(0)")
@@ -45,14 +78,14 @@ def parse_args(argv=None):
     p.add_argument("--max-distance", type=float, default=None)
     p.add_argument("--max-disappeared", type=int, default=None)
     p.add_argument("--kalman", action="store_true", help="칼만 필터 예측 사용")
-    p.add_argument("--zone", default=None, help="침입 구역 x,y,w,h (마우스로도 지정 가능)")
+    p.add_argument("--zone", type=zone_arg, default=None, help="침입 구역 x,y,w,h (마우스로도 지정 가능)")
     p.add_argument("--zone-log", default=str(ROOT / "outputs" / "intrusion_log.csv"))
-    p.add_argument("--light", default=None, help='조명 급변 흉내: "프레임:밝기배수,..." 예) "200:0.6,400:1.0"')
+    p.add_argument("--light", type=light_arg, default=None, help='조명 급변 흉내: "프레임:밝기배수,..." 예) "200:0.6,400:1.0"')
     p.add_argument("--snapshot-dir", default=str(ROOT / "outputs" / "snapshots"))
     p.add_argument("--save-video", default=None, help="화면 그대로 mp4로 저장")
-    p.add_argument("--max-frames", type=int, default=None)
+    p.add_argument("--max-frames", type=int, default=None, help="이 프레임 수만큼 읽고 끝낸다 (0이면 읽지 않음)")
     p.add_argument("--no-display", action="store_true", help="창 없이 실행 (자동 실험·검증용)")
-    p.add_argument("--keys", default=None, help='화면 없이 키 입력 흉내: "30:s,60:p,90:p,120:q" (루프 회차:키)')
+    p.add_argument("--keys", type=keys_arg, default=None, help='화면 없이 키 입력 흉내: "30:s,60:p,90:p,120:q" (루프 회차:키)')
     p.add_argument("--realtime", action="store_true", help="파일을 원래 fps 속도로 재생")
     return p.parse_args(argv)
 
@@ -107,13 +140,9 @@ def run(argv=None) -> dict:
         if any(t is None for t in targets):
             raise SystemExit(f"타깃 이미지를 읽을 수 없습니다: {a.target}")
     analyzer = VideoAnalyzer(cfg, targets)
-    zone = IntrusionZone(a.zone_log, tuple(int(v) for v in a.zone.split(",")) if a.zone else None)
-    schedule = parse_schedule(a.light)
-    scripted = {}
-    if a.keys:
-        for part in a.keys.split(","):
-            tick, k = part.split(":")
-            scripted[int(tick)] = ord(k)
+    zone = IntrusionZone(a.zone_log, a.zone)
+    schedule = a.light or []
+    scripted = a.keys or {}
 
     if not a.no_display:
         cv2.namedWindow(WINDOW, cv2.WINDOW_NORMAL)
@@ -129,6 +158,8 @@ def run(argv=None) -> dict:
     t_prev = time.perf_counter()
 
     while not state["quit"]:
+        if a.max_frames is not None and frame_index + 1 >= a.max_frames:
+            break
         tick += 1
         if not state["paused"] or frame is None:
             ok, frame = cap.read()
@@ -170,13 +201,14 @@ def run(argv=None) -> dict:
         if state["snapshot"]:
             state["snapshot"] = False
             out = Path(a.snapshot_dir) / f"snapshot_{frame_index:05d}.png"
+            n = 1
+            while out.exists() and str(out) in snapshots:     # 일시정지 중 같은 프레임을 또 저장하면 _1, _2를 붙인다
+                out = Path(a.snapshot_dir) / f"snapshot_{frame_index:05d}_{n}.png"
+                n += 1
             out.parent.mkdir(parents=True, exist_ok=True)
             cv2.imwrite(str(out), annotated)
             snapshots.append(str(out))
             print(f"스냅샷 저장: {out}")
-
-        if a.max_frames is not None and frame_index + 1 >= a.max_frames:
-            break
 
     cap.release()
     if writer is not None:

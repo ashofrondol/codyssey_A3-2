@@ -11,17 +11,22 @@ update() 한 번의 순서
    - distance: 중심점 사이의 유클리드 거리 sqrt((x1-x2)^2 + (y1-y2)^2)
    - iou:      1 - IoU(박스 겹친 넓이 / 합친 넓이)
 3. 임계값(max_distance 또는 min_iou)을 넘는 칸은 "짝 불가"로 막는다.
-4. greedy(가까운 짝부터) 또는 hungarian(거리 합 최소)으로 짝을 정한다.
+4. greedy(가까운 짝부터) 또는 hungarian으로 짝을 정한다. hungarian은 "짝이 안 된 트랙·감지 하나마다
+   임계값의 절반만큼 벌점"을 주는 가짜 행·열을 덧붙여 푼다(assign 참고). 그래서 임계값보다 싼 짝만 맺고,
+   그 안에서 (임계값 - 비용)의 합이 가장 큰 짝을 고른다.
 5. 짝이 된 트랙: 위치 갱신, 궤적에 점 추가, disappeared = 0.
    짝이 없는 트랙: disappeared += 1. max_disappeared를 넘으면 삭제(ID 폐기).
-   짝이 없는 감지: 새 트랙 생성. min_hits번 매칭되면 그때 새 ID를 준다.
+   짝이 없는 감지: 새 트랙(ID 없는 후보) 생성. 매칭 횟수가 min_hits에 닿으면 그때 새 ID를 준다.
+   후보는 한 프레임 놓치는 것까지는 봐주고, 두 프레임 연속 놓치면 지운다.
 
 "사라진 객체"와 "새로 등장한 객체"의 구분 기준
 - 사라진 객체: 기존 트랙인데 이번 프레임 감지 중 임계값 안에 짝이 없다. 바로 지우지 않고
   max_disappeared 프레임 동안 마지막 위치(칼만이면 예측 위치)를 기억한다. 잠깐 가려지거나
   배경 차분이 한두 프레임 놓쳐도 같은 ID로 다시 이어 붙이기 위해서다.
 - 새 객체: 살아 있는 어떤 트랙과도 임계값 안에서 짝이 되지 않은 감지. 한두 프레임 깜빡이는
-  잡음에 ID를 낭비하지 않도록 min_hits번 연속으로 이어진 뒤에 ID를 준다.
+  잡음에 ID를 낭비하지 않도록 min_hits번 매칭된 뒤에 ID를 준다. 이때 "연속"을 엄격히 요구하지 않고,
+  중간에 한 프레임 빠진 것은 허용한다(예: 보임-안 보임-보임-보임이면 4번째 프레임에 ID).
+  배경 차분이 사람을 한 프레임씩 놓치는 일이 잦아서다.
 """
 from __future__ import annotations
 
@@ -117,6 +122,26 @@ class Track:
         return (x + px - self.centroid[0], y + py - self.centroid[1], w, h)
 
 
+def hungarian_gated(cost: np.ndarray, gate: float) -> list[tuple[int, int]]:
+    """막힌 칸이 있는 비용 행렬을 Hungarian으로 풀되, "짝을 안 맺는 선택"도 허용한다.
+
+    그냥 막힌 칸을 아주 큰 수(BLOCKED)로 두고 풀면, Hungarian은 큰 수를 피하려고 "막히지 않은 짝의 수"를
+    먼저 최대로 만든다. 예: [[5, 30], [35, 막힘]] 이면 5짜리 짝 대신 30 + 35 두 짝을 고른다.
+    그래서 n x m 행렬에 가짜 행 m개, 가짜 열 n개를 덧붙인다. 트랙 i가 가짜 열 i와 짝이 되면 "짝 없음"이고
+    비용은 gate / 2, 감지도 마찬가지다. 짝 하나를 맺으면 "짝 없음" 두 개(합 gate)를 없애므로,
+    비용이 gate보다 싼 짝만 이득이고, 전체로는 sum(gate - 비용)이 가장 큰 짝 집합을 고른다.
+    위 예에서는 (5) + 짝 없음 2개(20 + 20) = 45 < 30 + 35 = 65 이므로 5짜리 짝 하나만 맺는다.
+    """
+    n, m = cost.shape
+    half = gate / 2.0
+    big = np.full((n + m, m + n), BLOCKED)
+    big[:n, :m] = cost
+    big[np.arange(n), m + np.arange(n)] = half          # 트랙 i: 짝 없음
+    big[n + np.arange(m), np.arange(m)] = half          # 감지 j: 짝 없음
+    big[n:, m:] = 0.0                                    # 가짜끼리는 공짜
+    return [(r, c) for r, c in hungarian(big) if r < n and c < m and cost[r, c] < BLOCKED]
+
+
 class Tracker:
     def __init__(self, cfg: TrackerConfig | None = None):
         self.cfg = cfg or TrackerConfig()
@@ -157,9 +182,17 @@ class Tracker:
                         cost[i, j] += cfg.color_weight * bh
         return np.where(blocked, BLOCKED, cost)
 
+    def gate(self) -> float:
+        """짝으로 인정하는 가장 큰 비용 (거리 임계값 또는 1 - 최소 IoU, 색 비용을 켜면 그 최댓값도 더함)."""
+        base = self.cfg.max_distance if self.cfg.metric == "distance" else 1.0 - self.cfg.min_iou
+        return base + max(0.0, self.cfg.color_weight)
+
     def assign(self, cost: np.ndarray) -> list[tuple[int, int]]:
-        pairs = hungarian(cost) if self.cfg.matcher == "hungarian" else greedy(cost)
-        return [(r, c) for r, c in pairs if cost[r, c] < BLOCKED]
+        if self.cfg.matcher != "hungarian":
+            pairs = greedy(cost)
+            return [(r, c) for r, c in pairs if cost[r, c] < BLOCKED]
+        return hungarian_gated(cost, self.gate())
+
 
     # ------------------------------------------------------------------ 한 프레임 갱신
     def update(self, dets: list, frame: np.ndarray | None = None) -> list[Track]:
@@ -185,7 +218,7 @@ class Tracker:
             if i not in matched_t:
                 t.disappeared += 1
                 if t.disappeared > cfg.max_disappeared or (t.tid is None and t.disappeared > 1):
-                    continue                                     # ID 삭제 (ID 받기 전 트랙은 바로 삭제)
+                    continue                                     # ID 삭제 (ID 받기 전 후보는 2프레임 연속 놓치면 삭제)
             survivors.append(t)
         self.tracks = survivors
 

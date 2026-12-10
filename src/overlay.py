@@ -23,11 +23,23 @@ def put_text(img, text, org, scale=0.5, color=WHITE, thickness=1):
     cv2.putText(img, text, org, FONT, scale, color, thickness, cv2.LINE_AA)
 
 
+def text_h(scale: float, thickness: int = 1) -> int:
+    (_, th), base = cv2.getTextSize("Ag", FONT, scale, thickness)
+    return th + base
+
+
 def draw(frame: np.ndarray, result, fps: float | None, zone=None, paused: bool = False,
-         frame_index: int | None = None, show_mask: bool = False) -> np.ndarray:
+         frame_index: int | None = None, show_mask: bool = False, show_help: bool = True) -> np.ndarray:
     out = frame.copy()
     h, w = out.shape[:2]
     s = max(0.4, w / 800)                      # 해상도에 맞춘 글자 크기
+    gap = max(4, int(6 * s))
+    # 글자 줄 위치: 위쪽은 FPS -> 정보 -> 경고 순서로, 아래쪽은 도움말 -> TARGET 순서로 겹치지 않게 쌓는다
+    fps_y = text_h(s * 1.1, 2) + gap
+    info_y = fps_y + text_h(s * 0.9) + gap
+    alert_y = info_y + text_h(s * 1.1, 2) + gap
+    help_y = h - gap
+    target_y = (help_y - text_h(s * 0.8) - gap) if show_help else help_y
 
     for t in result.tracks:
         pts = np.array(t.trail, dtype=np.int32)
@@ -46,22 +58,24 @@ def draw(frame: np.ndarray, result, fps: float | None, zone=None, paused: bool =
         if zone.rect is not None:
             put_text(out, "ZONE", (zone.rect[0] + 3, zone.rect[1] + int(16 * s)), s, ORANGE)
         if frame_index is not None and frame_index - zone.last_alert_frame < 25:
-            put_text(out, "!! INTRUSION ALERT !!", (w // 2 - int(110 * s), int(84 * s)), s * 1.1, RED, 2)
+            put_text(out, "!! INTRUSION ALERT !!", (10, alert_y), s * 1.1, RED, 2)
 
     m = result.match
     if m is not None and m.detected:
         cv2.polylines(out, [np.int32(m.corners)], True, YELLOW, 2, cv2.LINE_AA)
-        put_text(out, f"[TARGET DETECTED] inliers={m.inliers}", (10, h - int(30 * s)), s, YELLOW, 1)
+        put_text(out, f"[TARGET DETECTED] inliers={m.inliers}", (10, target_y), s, YELLOW, 1)
 
     if fps is not None:                             # 실험 그림처럼 FPS가 의미 없을 때는 None
-        put_text(out, f"FPS: {fps:.1f}", (10, max(20, int(30 * s))), s * 1.1, GREEN, 2)
+        put_text(out, f"FPS: {fps:.1f}", (10, fps_y), s * 1.1, GREEN, 2)
     info = f"objects: {len(result.tracks)}"
     if frame_index is not None:
         info += f"  frame: {frame_index}"
-    put_text(out, info, (10, max(40, int(56 * s))), s * 0.9)
+    put_text(out, info, (10, info_y), s * 0.9)
     if paused:
-        put_text(out, "PAUSED", (w - int(100 * s), max(20, int(30 * s))), s * 1.1, YELLOW, 2)
-    put_text(out, HELP, (10, h - 8), s * 0.8)
+        (pw, _), _ = cv2.getTextSize("PAUSED", FONT, s * 1.1, 2)
+        put_text(out, "PAUSED", (w - pw - 10, fps_y), s * 1.1, YELLOW, 2)
+    if show_help:
+        put_text(out, HELP, (10, help_y), s * 0.8)
 
     if show_mask:                                   # 오른쪽 위에 전경 마스크를 작게 표시
         small = cv2.resize(cv2.cvtColor(result.mask, cv2.COLOR_GRAY2BGR), (w // 4, h // 4))

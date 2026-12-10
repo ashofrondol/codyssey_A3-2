@@ -1,9 +1,10 @@
-"""핵심 로직 검사 (pytest 없이 실행): Hungarian 정답, Tracker 규칙, IoU, 측정 규칙, 침입 구역, 키 처리.
+"""핵심 로직 검사 (pytest 없이 실행): Hungarian 정답, Tracker 규칙, IoU, 측정 규칙, 침입 구역, 키 처리, 명령줄 옵션.
 
 실행: uv run python tests/test_core.py
 """
 from __future__ import annotations
 
+import argparse
 import itertools
 import sys
 import tempfile
@@ -17,9 +18,9 @@ sys.path.insert(0, str(ROOT / "src"))
 from config import TrackerConfig  # noqa: E402
 from evaluate import PersonTimeline, count_failures, count_id_switches  # noqa: E402
 from hungarian import greedy, hungarian  # noqa: E402
-from main import handle_key  # noqa: E402
+from main import handle_key, keys_arg, light_arg, zone_arg  # noqa: E402
 from motion import Detection  # noqa: E402
-from tracker import Tracker, iou  # noqa: E402
+from tracker import BLOCKED, Tracker, hungarian_gated, iou  # noqa: E402
 from zone import IntrusionZone  # noqa: E402
 
 PASSED = []
@@ -81,11 +82,56 @@ def test_tracker() -> None:
     for _ in range(3):
         vis = t.update([det(300, 100)])
     check("새 물체는 min_hits(3) 뒤 새 ID 2", [v.tid for v in vis] == [2])
+    t3 = Tracker(cfg)
+    for dets in ([det(50, 50)], [], [det(51, 50)], [det(52, 50)]):
+        vis = t3.update(dets)
+    check("ID 후보는 한 프레임 놓쳐도 유지: 보임-안 보임-보임-보임 -> ID", [v.tid for v in vis] == [1])
+    t4 = Tracker(cfg)
+    for dets in ([det(50, 50)], [], [], [det(51, 50)], [det(52, 50)]):
+        vis = t4.update(dets)
+    check("ID 후보는 두 프레임 연속 놓치면 삭제: 다시 3번 이어져야 ID", vis == [])
     t2 = Tracker(cfg)
     for _ in range(3):
         t2.update([det(100, 100)])
     vis = t2.update([det(200, 100)])                 # 100픽셀 점프: 거리 임계값 밖
     check("거리 임계값보다 멀리 뛴 감지는 같은 ID로 잇지 않음", vis == [] and len(t2.tracks) == 2)
+
+
+def test_hungarian_gate() -> None:
+    c = np.array([[5.0, 30.0], [35.0, BLOCKED]])
+    check("막힌 칸이 있으면 Greedy는 5짜리 짝", [p for p in greedy(c) if c[p] < BLOCKED] == [(0, 0)])
+    check("Hungarian(1e6 막기만): 짝 수를 늘리려 30 + 35를 고름", hungarian(c) == [(0, 1), (1, 0)])
+    check("Hungarian(짝 없음 벌점 gate/2): 5짜리 짝 하나만", hungarian_gated(c, 40.0) == [(0, 0)])
+    check("Tracker(hungarian)도 같은 결과", Tracker(TrackerConfig(matcher="hungarian")).assign(c) == [(0, 0)])
+    rng = np.random.default_rng(1)
+    ok = True
+    for _ in range(300):                       # 막힌 칸 없는 작은 행렬: 전수 탐색으로 sum(gate - 비용) 최대와 비교
+        n, m = rng.integers(1, 4), rng.integers(1, 4)
+        c = rng.random((n, m)) * 60
+        gate = 40.0
+        best = 0.0
+        for k in range(min(n, m) + 1):
+            for rows in itertools.permutations(range(n), k):
+                for cols in itertools.permutations(range(m), k):
+                    best = max(best, sum(gate - c[r, q] for r, q in zip(rows, cols)))
+        got = sum(gate - c[r, q] for r, q in hungarian_gated(c, gate))
+        ok &= abs(got - best) < 1e-9
+    check("gated Hungarian = 전수 탐색의 sum(gate - 비용) 최대 (300개)", bool(ok))
+
+
+def test_cli_args() -> None:
+    check("--zone 10,20,30,40 -> (10, 20, 30, 40)", zone_arg("10,20,30,40") == (10, 20, 30, 40))
+    check("--keys 30:s,60:p -> {30: 's', 60: 'p'}", keys_arg("30:s,60:p") == {30: ord("s"), 60: ord("p")})
+    check("--light 200:0.5 -> [(200, 0.5)]", light_arg("200:0.5") == [(200, 0.5)])
+    bad = [(zone_arg, "abc"), (zone_arg, "1,2,3"), (zone_arg, "1,2,0,5"), (keys_arg, "10q"), (keys_arg, "5:qq"),
+           (light_arg, "10"), (light_arg, "5:x")]
+    errs = 0
+    for fn, text in bad:
+        try:
+            fn(text)
+        except argparse.ArgumentTypeError:
+            errs += 1
+    check(f"잘못된 옵션 {len(bad)}개 모두 사용법 오류로 거절 (예외 추적 없음)", errs == len(bad))
 
 
 def test_kalman_and_iou_tracker() -> None:
@@ -144,8 +190,8 @@ def test_zone_and_keys() -> None:
 
 
 if __name__ == "__main__":
-    for fn in (test_hungarian, test_iou, test_tracker, test_kalman_and_iou_tracker, test_measurement_rules,
-               test_zone_and_keys):
+    for fn in (test_hungarian, test_hungarian_gate, test_iou, test_tracker, test_kalman_and_iou_tracker,
+               test_measurement_rules, test_zone_and_keys, test_cli_args):
         print(fn.__name__)
         fn()
     print(f"\n모두 통과: {len(PASSED)}개")

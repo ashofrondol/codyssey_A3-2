@@ -178,8 +178,9 @@ def main() -> None:
         ax.set_title(f"{title}: {LIGHT_AT}프레임에 밝기 x{LIGHT_GAIN}")
         ax.set_xlabel("프레임")
         ax.grid(alpha=0.3)
-        ax.legend()
     axes[0].set_ylabel("전경(흰색) 픽셀 비율 (%)")
+    h_, l_ = axes[0].get_legend_handles_labels()   # 범례가 곡선을 가리지 않게 그림 아래에 한 줄로
+    fig.legend(h_, l_, loc="lower center", ncol=len(l_), bbox_to_anchor=(0.5, -0.12), title="학습률 (두 그림 공통)")
     save(fig, ROOT / "figures" / "background_lighting.png")
 
     # ---------------------------------------------------------------- 그림: 학습률별 마스크

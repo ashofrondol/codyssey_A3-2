@@ -257,7 +257,7 @@ def draw_examples(events, rows, cfg) -> None:
                        next((e for e, r in zip(events, rows) if e.condition == "overlap" and r["id_switch"] > 0), None))
     picks = [(e, t) for e, t in ((ok_single, "추적 성공: 단일 객체 이동"), (bad_overlap, "추적 실패: 두 객체 겹침 후 ID Switch"))
              if e is not None]
-    fig, axes = plt.subplots(len(picks), 3, figsize=(15, 3.9 * len(picks)))
+    fig, axes = plt.subplots(len(picks), 3, figsize=(15, 5.4 * len(picks)))
     axes = np.atleast_2d(axes)
     for row_axes, (e, title) in zip(axes, picks):
         if e.condition == "overlap":
@@ -268,20 +268,21 @@ def draw_examples(events, rows, cfg) -> None:
         cap = cv2.VideoCapture(str(video_paths(e.video)[0]))
         an = VideoAnalyzer(copy.deepcopy(cfg))
         gt = gt_of(e.video)
-        shots = {}
+        shots, gt_ids = {}, {}
         for i in range(max(want) + 1):
             ok, frame = cap.read()
             if not ok:
                 break
             r = an.step(frame)
             if i in want:
-                img = draw(frame, r, None, frame_index=i)
+                img = draw(frame, r, None, frame_index=i, show_help=False)
                 m = match_frame(gt.get(i, []), [(t.tid, t.bbox) for t in r.tracks])
                 for g in gt.get(i, []):
                     if g.gid in e.persons:
                         cv2.rectangle(img, (g.x, g.y), (g.x + g.w, g.y + g.h), (255, 200, 0), 1)
-                        cv2.putText(img, f"P{g.gid}={m[g.gid]}", (g.x, g.y + g.h + 10), cv2.FONT_HERSHEY_SIMPLEX,
-                                    0.35, (255, 255, 0), 1, cv2.LINE_AA)
+                # 정답 사람에게 붙은 ID는 그림 위가 아니라 제목에 적는다 (좁은 곳에서 글자가 포개지지 않게)
+                gt_ids[i] = ", ".join(f"P{g.gid}→{'ID ' + str(m[g.gid]) if m[g.gid] else '없음'}"
+                                      for g in gt.get(i, []) if g.gid in e.persons)
                 shots[i] = img[:, :, ::-1]
         cap.release()
         # 대상 사람 주변만 확대해서 보여 준다
@@ -294,9 +295,10 @@ def draw_examples(events, rows, cfg) -> None:
         labs = ("처음", "가운데", "끝") if e.condition != "overlap" else ("겹치기 전", "겹친 중", "겹친 후")
         for k, (ax, i, lab) in enumerate(zip(row_axes, want, labs)):
             ax.imshow(shots[i])
-            ax.set_title((f"[{title}]\n" if k == 0 else "\n") + f"{e.video} {i}프레임 ({lab})")
+            ax.set_title((f"[{title}]\n" if k == 0 else "\n") + f"{e.video} {i}프레임 ({lab})\n정답: {gt_ids[i]}",
+                         fontsize=10)
             ax.axis("off")
-    fig.suptitle("초록 박스·ID: 내 Tracker / 하늘색 얇은 박스와 P사람=ID: CAVIAR 정답 사람과 그 사람에게 붙은 ID / 빨간 선: 궤적",
+    fig.suptitle("초록 박스·ID: 내 Tracker / 하늘색 얇은 박스: CAVIAR 정답 사람 (제목의 P번호→ID) / 빨간 선: 궤적",
                  y=1.01)
     save(fig, ROOT / "figures" / "tracking_examples.png")
 

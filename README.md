@@ -44,13 +44,13 @@
 | 항목 | 명세 기준 | 결과 | 통과 |
 |---|---|---|---|
 | 영상 입력 | `cv2.VideoCapture`로 웹캠 또는 파일 | 파일(`--source 경로`)과 웹캠(`--source 0`)을 받는다. 파일 입력은 창을 띄운 실행과 창 없는 실행 모두 확인했다. **웹캠은 이 환경에서 실행해 보지 못했다** | ✅ |
-| FPS 화면 표시 | 현재 FPS 계산·표시 | 왼쪽 위 `FPS: ...` (지수 이동 평균). CAVIAR 384×288에서 화면 출력 없이 341.5fps | ✅ |
+| FPS 화면 표시 | 현재 FPS 계산·표시 | 왼쪽 위 `FPS: ...` (지수 이동 평균). CAVIAR 384×288에서 화면 출력 없이 395.1fps | ✅ |
 | 키보드 제어 | `q` 종료, `s` 저장, `p` 일시정지 | `--keys` 재생으로 확인: 일시정지 30회차 동안 프레임이 멈추고, 스냅샷 2장 저장, `q`로 251프레임에서 종료 ([로그](logs/exp_app_demo.log)). 입력이 없으면 영상 끝까지 재생 후 정상 종료 | ✅ |
 | 배경 차분 + 모폴로지 | MOG2 또는 absdiff, 열림·닫힘 | 둘 다 구현. 커널 6가지 비교 | ✅ |
 | 학습률 실험 | 최소 3가지 값 | MOG2·absdiff 각각 5가지 (0, 0.001, 0.005, 0.05, 0.3) | ✅ |
 | 객체 감지 | 윤곽선, 면적 필터, 박스·중심점 | `detect_objects()`. 면적 임계값 4가지 비교 | ✅ |
 | `Tracker` 분리 | 별도 파일 `tracker.py` | [`src/tracker.py`](src/tracker.py). 거리 행렬, 최근접 매칭, ID 삭제·부여, 궤적 저장 | ✅ |
-| 특징점 매칭 | 이미지 1장 로드, ORB/SIFT, 매 프레임 매칭, TARGET DETECTED | 시연 영상에서 물체 없는 70프레임 오탐 0, 정면·평면 회전·가림 구간 100% 검출 | ✅ |
+| 특징점 매칭 | 이미지 1장 로드, ORB/SIFT, 매 프레임 매칭, TARGET DETECTED | 시연 영상에서 물체 없는 70프레임 오탐 0, 정면·평면 회전·가림(오른쪽부터) 구간 100% 검출 | ✅ |
 | 테스트 영상 | 최소 1개, "두 객체 겹침" 20~30초 필수 | CAVIAR 19개. 필수 시나리오 대표 `Meet_WalkSplit` 24.9초 | ✅ |
 | 추적 성능 표 | 단일 10, 겹침 10, 정지 5, 조명 5 | 30개 장면 모두 측정 (조명 5개는 밝기 변화를 합성) | ✅ |
 | ID Switch·조건별 실패율 | 명세 정의(5프레임, 10프레임, 50% 가림 제외) | 아래 표. 장면별 기록은 명세 템플릿 그대로 [CSV](results/tracking_records.csv) | ✅ |
@@ -64,7 +64,7 @@
 | 단일 객체 이동 | 10 | 2 | 3 | 40% | 90.3% |
 | 두 객체 겹침 | 10 | 16 | 20 | **90%** | 57.7% |
 | 객체 일시 정지 | 5 | 4 | 2 | 80% | 54.8% |
-| 조명 변화 | 5 | 4 | 6 | **100%** | 49.1% |
+| 조명 변화 | 5 | 4 | 6 | **100%** (조명 변화 없이 같은 장면: 60%) | 49.1% |
 
 실패율 = ID Switch나 추적 실패가 1번이라도 난 테스트의 비율. 출처: [logs/exp_tracking.log](logs/exp_tracking.log)
 
@@ -75,8 +75,10 @@
 | 정면 | 865 | 171.6 | 19.8% | 100% |
 | 30도 회전 (평면 / 3D) | 865 | 177.6 / 168.8 | 20.5% / 19.5% | 100% / 100% |
 | 60도 회전 (평면 / 3D) | 865 | 184.2 / 6.2 | 21.3% / **0.7%** | 100% / **0%** |
-| 30% 가림 | 865 | 167.8 | 19.4% | 100% |
-| 50% 가림 | 865 | 157.0 | 18.2% | 100% |
+| 30% 가림 (네 방향 평균) | 865 | 121.2 | 14.0% | 100% |
+| 50% 가림 (네 방향 평균) | 865 | 78.5 | 9.1% | **75%** |
+
+가림은 왼쪽·오른쪽·위·아래에서 각각 가려 평균을 냈습니다. ORB 특징점의 90.6%가 물체 왼쪽 절반에 있어, 왼쪽 50%를 가리면 실패(inlier 7)하고 오른쪽 50%를 가리면 거의 그대로(157)입니다.
 
 SIFT 표와 각도·가림 sweep, 완화 시도는 [report.md 2절](report.md#2-특징점-매칭-성능-측정)과 [5절](report.md#5-hand-crafted-feature의-한계).
 
@@ -121,7 +123,7 @@ uv run python src/main.py --source data/caviar/Meet_WalkSplit/Meet_WalkSplit.mpg
 uv run python src/main.py --source 0
 ```
 
-TARGET DETECTED 시연 (먼저 시연 영상을 만든다. 등록 이미지는 `scripts/run_all.sh`가 받는다):
+TARGET DETECTED 시연 (먼저 시연 영상을 만든다. 등록 이미지 `box.png`는 `scripts/download_data.py`가 영상과 함께 받는다):
 
 ```bash
 uv run python scripts/make_target_video.py
@@ -151,7 +153,7 @@ uv run python src/main.py --source data/target/target_demo.mp4 --target data/tar
 
 | 단계 | 명령 | 결과 |
 |---|---|---|
-| 핵심 로직 검사 33개 | `uv run python tests/test_core.py` | [logs/test_core.log](logs/test_core.log) |
+| 핵심 로직 검사 44개 | `uv run python tests/test_core.py` | [logs/test_core.log](logs/test_core.log) |
 | 배경 차분 실험 | `uv run python experiments/exp_background.py` | [logs/exp_background.log](logs/exp_background.log), `figures/background_*.png` |
 | 특징점 매칭 실험 | `uv run python experiments/exp_feature_matching.py` | [logs/exp_feature_matching.log](logs/exp_feature_matching.log), `figures/feature_*.png` |
 | 추적 성능 측정 | `uv run python experiments/exp_tracking.py` | [logs/exp_tracking.log](logs/exp_tracking.log), [results/tracking_records.csv](results/tracking_records.csv) |
@@ -159,7 +161,7 @@ uv run python src/main.py --source data/target/target_demo.mp4 --target data/tar
 | 구조와 동작 원리 그림 | `uv run python experiments/exp_architecture.py` | [logs/exp_architecture.log](logs/exp_architecture.log), `figures/arch_*.png` |
 | 실제 라이브러리와 비교 | `uv run --with scipy --with filterpy python experiments/exp_framework_compare.py` | [logs/exp_framework_compare.log](logs/exp_framework_compare.log) |
 
-**시드와 결정성**: 학습이나 무작위 초기화가 없어서 같은 영상이면 같은 결과가 나온다. 무작위가 쓰이는 곳은 합성 장면의 잡음(`src/synth.py`, seed 0~4)과 Hungarian 검사의 무작위 행렬(seed 0)뿐이고 모두 고정했다. 배경 차분·특징점 실험은 개발 중 실행과 최종 실행의 숫자가 모두 같았다. **처리 속도(FPS)만은 컴퓨터 부하에 따라 달라진다.** 640×480에서 ORB 매칭까지 포함한 속도는 다른 작업이 많이 돌던 전체 실행에서 7.3fps, 부하가 적을 때 `exp_app_demo.py`만 돌리면 54.9fps, 침입 구역 수정 후 다시 돌린 현재 로그에서는 81.8fps(SIFT 16.9fps)로 실행마다 달랐다. 검출률·ID·이벤트 수 같은 다른 숫자는 실행마다 같았다.
+**시드와 결정성**: 학습이나 무작위 초기화가 없어서 같은 영상이면 같은 결과가 나온다. 내 코드에서 무작위가 쓰이는 곳은 합성 장면의 잡음(`src/synth.py`, seed 0~4)과 검사용 무작위 행렬뿐이고 모두 고정했다. 비교용 OpenCV `TrackerMIL`만 실행마다 결과가 달라 5번 평균을 적었다. 배경 차분·특징점 실험은 개발 중 실행과 최종 실행의 숫자가 모두 같았다. **처리 속도(FPS)만은 컴퓨터 부하에 따라 달라진다.** 640×480에서 ORB 매칭까지 포함한 속도는 다른 작업이 많이 돌던 전체 실행에서 7.3fps, 부하가 적을 때 `exp_app_demo.py`만 돌리면 54.9fps, 침입 구역 수정 후 다시 돌렸을 때 81.8fps, 리뷰 반영 후 다시 돌린 현재 로그에서는 96.4fps(SIFT 19.9fps)로 실행마다 달랐다. 검출률·ID·이벤트 수 같은 다른 숫자는 실행마다 같았다.
 
 ## 모듈 구조
 
@@ -176,7 +178,7 @@ codyssey_A3-2/
 │   ├── overlay.py          # 화면 그리기
 │   ├── zone.py             # 침입 감지 구역 (마우스, 판정, CSV 로그)
 │   ├── lighting.py         # 조명 급변 흉내
-│   ├── synth.py            # 특징점 실험용 장면 합성 (평면·3D 회전, 가림)
+│   ├── synth.py            # 특징점 실험용 장면 합성 (평면·3D 회전, 네 방향 가림)
 │   ├── groundtruth.py      # CAVIAR 정답 XML 읽기
 │   ├── events.py           # 정답에서 측정 장면 고르기 (단일, 겹침, 정지)
 │   ├── evaluate.py         # 정답과 비교해 ID Switch·추적 실패·유지율 세기
@@ -211,9 +213,9 @@ main.py (반복)                         pipeline.VideoAnalyzer.step(frame)
 
 `Tracker`는 영상, 화면, 키를 모른다. Detection 목록만 받아 "이번 감지가 지난 프레임의 누구인가"만 정한다. 그래서 감지 방법(MOG2 ↔ absdiff)을 바꾸거나 화면 없이 실험할 때도 Tracker 코드는 그대로다.
 
-**거리 행렬 매칭** ([`src/tracker.py`](src/tracker.py)): `distance_matrix()`가 트랙 n개 × 감지 m개 거리 행렬을 한 번에 계산한다 → `cost_matrix()`가 `max_distance`(40px)를 넘는 칸을 막는다 → `assign()`이 Greedy(기본) 또는 Hungarian으로 짝을 정한다 → `update()`가 짝 있는 트랙은 갱신, 짝 없는 트랙은 `disappeared`를 올리고 15프레임을 넘으면 삭제, 짝 없는 감지는 새 트랙으로 만들고 3프레임 이어지면 ID를 준다.
+**거리 행렬 매칭** ([`src/tracker.py`](src/tracker.py)): `distance_matrix()`가 트랙 n개 × 감지 m개 거리 행렬을 한 번에 계산한다 → `cost_matrix()`가 `max_distance`(40px)를 넘는 칸을 막는다 → `assign()`이 Greedy(기본) 또는 Hungarian으로 짝을 정한다 → `update()`가 짝 있는 트랙은 갱신, 짝 없는 트랙은 `disappeared`를 올리고 15프레임을 넘으면 삭제, 짝 없는 감지는 ID 없는 후보 트랙으로 만들고 3번 매칭되면 ID를 준다(후보는 한 프레임 놓쳐도 봐주고, 2프레임 연속 놓치면 지운다).
 
-**사라진 객체 vs 새 객체**: 기존 트랙인데 40px 안에 감지가 없으면 "사라짐 후보"로 15프레임(0.6초) 기억한다. 배경 차분은 한두 프레임씩 사람을 놓치기 때문에 바로 지우면 같은 사람이 새 ID를 받는다(사라짐 허용을 5프레임으로 줄이면 발급 ID가 289 → 386개로 늘었다). 살아 있는 어떤 트랙과도 40px 안에 없는 감지는 새 객체다. 깜빡이는 잡음에 ID를 쓰지 않도록 3프레임 이어진 뒤 ID를 준다.
+**사라진 객체 vs 새 객체**: 기존 트랙인데 40px 안에 감지가 없으면 "사라짐 후보"로 15프레임(0.6초) 기억한다. 배경 차분은 한두 프레임씩 사람을 놓치기 때문에 바로 지우면 같은 사람이 새 ID를 받는다(사라짐 허용을 5프레임으로 줄이면 발급 ID가 289 → 386개로 늘었다). 살아 있는 어떤 트랙과도 40px 안에 없는 감지는 새 객체다. 깜빡이는 잡음에 ID를 쓰지 않도록 3번 매칭된 뒤 ID를 준다(중간에 한 프레임 빠진 것은 허용).
 
 ## 구조와 동작 원리
 
@@ -303,21 +305,22 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 
 | 행렬 크기 | 총비용 일치 | Greedy가 더 큰 합을 낸 행렬 | 내 구현 | scipy | Greedy |
 |---|---|---|---|---|---|
-| 3×3 (500개) | 500/500 | 176/500 | 115µs | 2.6µs | 7µs |
-| 5×5 (500개) | 500/500 | 339/500 | 258µs | 2.9µs | 11µs |
-| 5×8 / 8×5 (각 500개) | 500/500, 500/500 | 236, 234 | 211µs, 190µs | 2.7µs, 3.1µs | 10µs, 11µs |
-| 10×10 (300개) | 300/300 | 291/300 | 729µs | 3.5µs | 37µs |
-| 50×50 (50개) | 50/50 | 50/50 | 7,414µs | 82µs | 744µs |
-| 100×100 (20개) | 20/20 | 20/20 | 24,566µs | 370µs | 2,444µs |
-| 200×200 (5개) | 5/5 | 5/5 | 72,459µs | 1,500µs | 12,338µs |
+| 3×3 (500개) | 500/500 | 176/500 | 66µs | 1.5µs | 4µs |
+| 5×5 (500개) | 500/500 | 339/500 | 149µs | 1.7µs | 7µs |
+| 5×8 / 8×5 (각 500개) | 500/500, 500/500 | 236, 234 | 121µs, 107µs | 1.6µs, 1.9µs | 6µs, 6µs |
+| 10×10 (300개) | 300/300 | 291/300 | 427µs | 2.1µs | 22µs |
+| 50×50 (50개) | 50/50 | 50/50 | 5,486µs | 66µs | 644µs |
+| 100×100 (20개) | 20/20 | 20/20 | 14,402µs | 220µs | 1,448µs |
+| 200×200 (5개) | 5/5 | 5/5 | 42,940µs | 913µs | 7,565µs |
 
 - 무작위 행렬 2,375개 모두에서 총비용이 scipy와 같았다. 실제 Tracker가 Meet_WalkSplit에서 만든 비용 행렬 559개(막힌 칸 1e6 포함, 최대 7×6)에서는 고른 짝까지 모두 같았다.
-- 속도는 scipy가 44~208배 빠르다. 같은 수학이지만 scipy는 C++로 짠 최단 증가 경로 방식이고, 내 구현은 행마다 Python 반복문을 돈다. 다만 이 과제의 행렬은 7×6 이하라, 5×5에서 0.26ms, 10×10에서도 0.73ms로 25fps 한 프레임 시간(40ms)의 2% 미만이다.
-- 막힌 칸 처리가 다르다. scipy에 무한대(inf)를 주면 짝을 다 채울 수 없을 때 `ValueError: cost matrix is infeasible`로 멈춘다. 내 구현은 막힌 칸을 큰 수(1e6)로 두고 일단 짝을 다 채운 뒤 1e6짜리 짝을 버린다(`src/tracker.py` `assign()`). scipy를 쓸 때도 같은 방법(큰 수로 막고 나중에 버리기)을 써야 한다.
+- 속도는 scipy가 약 45~200배 빠르다(실행마다 다르다. 이번 실행 44~203배). 같은 수학이지만 scipy는 C++로 짠 최단 증가 경로 방식이고, 내 구현은 행마다 Python 반복문을 돈다. 다만 이 과제의 행렬은 7×6 이하라, 5×5에서 0.15ms, 10×10에서도 0.43ms로 25fps 한 프레임 시간(40ms)의 2% 미만이다.
+- 막힌 칸 처리가 다르다. scipy에 무한대(inf)를 주면 짝을 다 채울 수 없을 때 `ValueError: cost matrix is infeasible`로 멈춘다. 그렇다고 막힌 칸을 큰 수(1e6)로 두고 풀면 다른 문제가 생긴다. Hungarian은 1e6을 피하려고 **"막히지 않은 짝의 수"를 먼저 최대로** 만든다. 예를 들어 `[[5, 30], [35, 막힘]]`이면 5px짜리 확실한 짝 하나 대신 30px + 35px 두 짝을 고른다. 처음 버전의 Tracker가 이렇게 동작했다.
+- 그래서 지금 Tracker는 행렬에 "짝 없음" 칸을 덧붙여 푼다(`src/tracker.py` `hungarian_gated()`). 트랙·감지마다 "짝을 안 맺으면 임계값의 절반만큼 벌점"을 주면, 임계값보다 싼 짝만 맺고 그 안에서 (임계값 − 비용)의 합이 가장 큰 짝을 고른다. 위 예에서는 5px 짝 하나만 맺는다. ByteTrack이 쓰는 `lap.lapjv(..., extend_cost=True, cost_limit=임계값)`(짝 없음 칸을 cost_limit의 절반으로 채움)와 같은 방식이다. SORT는 다 채운 뒤 임계값을 넘는 짝을 버려서 처음 버전과 같은 문제가 있다. scipy를 쓸 때도 이렇게 덧붙인 행렬을 주면 된다.
 
 **2. 칼만 필터: `cv2.KalmanFilter`(앱이 쓰는 것) vs `filterpy.kalman.KalmanFilter`**
 
-같은 행렬(F, H, Q, R, 초기 P)에 CAVIAR 정답 사람 1의 중심점 404개를 차례로 넣었다. 예측값 차이는 최대 1.93 × 10⁻⁵px로 같은 계산이다(차이는 OpenCV가 32비트, filterpy가 64비트 소수를 써서 생긴 반올림). 한 단계(예측 + 보정) 시간은 cv2 10.8µs, filterpy 51.4µs다.
+같은 행렬(F, H, Q, R, 초기 P)에 CAVIAR 정답 사람 1의 중심점 404개를 차례로 넣었다. 예측값 차이는 최대 1.93 × 10⁻⁵px로 같은 계산이다(차이는 OpenCV가 32비트, filterpy가 64비트 소수를 써서 생긴 반올림). 한 단계(예측 + 보정) 시간은 cv2 7.8µs, filterpy 29.7µs다(실행마다 조금씩 다르다).
 
 **3. 단일 객체 추적: 내 Tracker vs OpenCV 내장 `cv2.TrackerMIL`**
 
@@ -325,10 +328,10 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 |---|---|---|
 | 시작할 때 받는 것 | 없음 (배경 차분으로 스스로 찾음) | 첫 프레임의 정답 박스 |
 | 따라가는 수 | 화면의 모든 움직이는 물체 | 처음 받은 물체 1개 |
-| 단일 객체 이동 10개 장면 평균 | 유지율 **90.3%** | 정답을 잡은 프레임 **86.9%** |
-| 속도 (영상 읽기 포함, 화면 출력 제외) | 341.5fps ([logs/exp_app_demo.log](logs/exp_app_demo.log), Meet_WalkSplit 전체) | 17fps (10개 장면 평균) |
+| 단일 객체 이동 10개 장면 평균 | 유지율 **90.3%** (실행마다 같음) | 정답을 잡은 프레임 **80.2%** (5번 실행 평균, 실행별 76.2~83.3%) |
+| 속도 (영상 읽기 포함, 화면 출력 제외, 참고용) | 395.1fps ([logs/exp_app_demo.log](logs/exp_app_demo.log), Meet_WalkSplit 전체) | 29fps (10개 장면 × 5번 평균) |
 
-장면별로는 MIL이 앞선 곳(Meet_Split_3rdGuy 58.4% vs 78.2%)과 뒤진 곳(Walk3 100% vs 74.1%)이 섞여 있다. MIL은 박스 안 모습으로 분류기를 계속 고쳐 가며 따라가므로 움직임이 없어도 놓치지 않지만, 박스가 조금씩 배경 쪽으로 미끄러지면 다시 돌아오기 어렵다(일반적인 성질이며, 장면별 원인은 확인하지 않았다). 두 숫자는 계산이 조금 다르다(내 쪽은 "가장 많이 붙은 ID로 잡힌 비율", MIL은 ID가 하나뿐이라 "잡힌 비율").
+**MIL은 실행할 때마다 결과가 달랐다.** 학습 샘플을 무작위로 뽑기 때문이고, `cv2.setRNGSeed`로도 고정되지 않았다. 처음 한 번 돌렸을 때 86.9%였고 다시 돌리니 77.3%였다. 그래서 장면마다 5번 돌려 평균과 범위를 적었다. 같은 Walk2 구간도 0%에서 56.9%까지 갈렸다. 장면별로는 MIL이 앞선 곳(Meet_WalkSplit 81.0% vs 88.1%, Meet_Split_3rdGuy 58.4% vs 68.1%)과 뒤진 곳(Walk2 100% vs 23.5%)이 섞여 있다. MIL은 박스 안 모습으로 분류기를 계속 고쳐 가며 따라가므로 움직임이 없어도 놓치지 않지만, 박스가 조금씩 배경 쪽으로 미끄러지면 다시 돌아오기 어렵다(일반적인 성질이며, 장면별 원인은 확인하지 않았다). 두 숫자는 계산이 조금 다르다(내 쪽은 "가장 많이 붙은 ID로 잡힌 비율", MIL은 ID가 하나뿐이라 "잡힌 비율"). **속도도 같은 조건의 비교가 아니다.** 내 쪽은 영상 1개 전체를 한 번 돌린 값이고 화면의 모든 사람을 한꺼번에 처리한다. MIL은 10개 짧은 구간의 평균이고 물체 1개당 값이라, 사람이 N명이면 대략 N배 느려진다. 측정한 실행도 서로 달라 컴퓨터 부하가 같지 않다(MIL 속도도 실행마다 17~29fps로 달랐다). "MIL이 훨씬 무겁다"는 방향만 참고한다.
 
 ### 계산식·기본값·기능 비교
 
@@ -350,7 +353,7 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 
 ## 파라미터 관리
 
-모든 값은 [`src/config.py`](src/config.py)의 dataclass 한 곳에 있다. 알고리즘 파일에는 숫자를 직접 쓰지 않는다. 실행할 때는 `main.py` 옵션이, 실험할 때는 실험 스크립트가 이 값을 덮어쓴다. 이렇게 하면 영상이 바뀌어도 고칠 곳이 한 파일이고, 실험에서 "이 값만 바꾼 결과"를 비교할 수 있다.
+영상에 따라 바꿔야 하는 값과 실험에서 비교한 값은 모두 [`src/config.py`](src/config.py)의 dataclass 한 곳에 있다. 알고리즘 코드에 직접 쓴 숫자도 일부 남아 있는데, 실험에서 바꿔 보지 않았고 영상이 바뀌어도 그대로 두는 내부 값이다: 칼만 필터의 잡음 크기(Q, R, P), 색 히스토그램 칸 수(16×8)와 갱신 비율(0.8/0.2), 배경 차분 전 흐림(5×5), MOG2 그림자 값 구분 기준(200), Hungarian 짝 없음 벌점(임계값의 절반), 침입 경고 재무장 25프레임. 목록과 위치는 `config.py` 맨 위 설명에 적었다. 실행할 때는 `main.py` 옵션이, 실험할 때는 실험 스크립트가 이 값을 덮어쓴다. 이렇게 하면 영상이 바뀌어도 고칠 곳이 한 파일이고, 실험에서 "이 값만 바꾼 결과"를 비교할 수 있다.
 
 | 파라미터 | 기본값 | 영상을 바꾸면 | 근거 |
 |---|---|---|---|
@@ -359,7 +362,7 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 | `open_kernel` / `close_kernel` | 3 / 7 | 사람이 크게 보이면 키운다 | 커널 6가지 비교 |
 | `detect_shadows` | False | 그림자가 진하고 옷이 밝은 곳이면 켠다 | 켬 75.1% vs 끔 84.4% |
 | `max_distance` | 40px | 한 프레임 이동 거리의 몇 배. fps가 낮거나 사람이 크면 키운다 | 20/40/80 비교 |
-| `max_disappeared` | 15프레임 | fps에 비례 (25fps에서 0.6초) | 5/15/50 비교 |
+| `max_disappeared` | 15프레임 | fps에 비례 (25fps에서 0.6초) | 5/15/50 비교. 이 데이터에서는 50이 더 좋았다(IDSW 22 vs 26). 15는 새 사람에게 옛 ID가 붙는 위험을 걱정한 보수적 선택이고, 그 위험은 측정하지 않았다 |
 | `min_hits` | 3 | 잡음이 많으면 키운다 | |
 | `min_inliers`, `ratio` | 15, 0.75 | 물체가 작게 보이면 inlier 기준을 낮춘다 | 특징점 실험 |
 
@@ -427,7 +430,7 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 
 | 보너스 | 구현 | 결과 (같은 30개 장면) |
 |---|---|---|
-| 1. Hungarian (NumPy만) | [`src/hungarian.py`](src/hungarian.py). 무작위 행렬 2000개에서 전수 탐색과 일치 (Greedy는 그중 352개에서 더 큰 합) | 겹침 IDSW Greedy 16 → Hungarian 18, 유지율 57.7% → 53.8%. 최적 할당이 추적을 낫게 하지 않았다 |
+| 1. Hungarian (NumPy만) | [`src/hungarian.py`](src/hungarian.py). 무작위 행렬 2000개에서 전수 탐색과 일치 (Greedy는 그중 352개에서 더 큰 합) | 겹침 IDSW Greedy 16 → Hungarian 17, 유지율 57.7% → 54.8%. 최적 할당이 추적을 낫게 하지 않았다. (처음 버전은 막힌 칸 1e6 처리 때문에 18이었다. 고친 내용은 report.md 4절) |
 | 2. 침입 감지 구역 | [`src/zone.py`](src/zone.py). 마우스로 지정, 중심점 진입 시 화면 경고·콘솔 출력·CSV 로그 | Meet_WalkSplit에서 1건 기록 ([로그](logs/intrusion_demo.csv), [화면](figures/app_intrusion.png)). 처음에는 같은 ID 4가 143, 189, 196프레임에 3번 기록됐다. 뒤의 두 번은 중심점이 구역 경계(x=150) 바로 옆(x=151.7, 150.4)에 있을 때라, 경계에서 흔들리거나 감지가 잠깐 끊겨 나갔다 들어온 것으로 처리된 것이다. 그래서 25프레임(1초) 넘게 밖에 있어야 다시 경고하도록 고쳤다 |
 | 3. IoU 매칭 | `--metric iou` | 겹침 IDSW 16 → 20, 겹침 유지율 57.7% → 53.9%. 전체 유지율은 66.7% → 67.7%로 비슷 |
 | 4. 칼만 필터 | `--kalman` (`cv2.KalmanFilter`, 등속도 모델, 예측 위치로 매칭) | 겹침 IDSW 16 → 17, 전체 IDSW 26 → 24 (겹침 외 장면에서 10 → 7) |

@@ -5,8 +5,13 @@
   사람 크기, fps)이 바뀌면 다시 맞춰야 한다. 코드 곳곳에 숫자가 흩어져 있으면 무엇을 고쳐야 하는지
   찾기 어렵다.
 - 그래서 값은 이 파일의 dataclass 기본값에만 두고, 실행할 때는 명령줄 옵션(main.py)이나
-  실험 스크립트(experiments/)가 이 값을 덮어쓴다. 알고리즘 코드(motion.py, tracker.py,
-  feature_match.py)에는 숫자를 직접 쓰지 않는다.
+  실험 스크립트(experiments/)가 이 값을 덮어쓴다.
+- 영상에 따라 바꿔야 하는 값과 실험에서 비교한 값은 모두 여기 있다. 다만 알고리즘 코드에 직접 쓴
+  숫자도 일부 있다. 실험에서 바꿔 보지 않았고 영상이 바뀌어도 그대로 두는 내부 값들이다:
+  칼만 필터의 잡음 크기 Q·R·P(tracker.make_kalman), 색 히스토그램 칸 수 16x8과 갱신 비율 0.8/0.2
+  (tracker.color_hist, Tracker._update_track), absdiff 전 흐림 5x5(motion.py), MOG2 마스크에서 사람으로
+  남길 값 > 200(motion.clean_mask, 그림자 127을 버림), Hungarian 짝 없음 벌점 = 임계값의 절반
+  (tracker.hungarian_gated), 침입 경고 재무장 25프레임(zone.IntrusionZone 인자).
 
 기본값은 CAVIAR 로비 영상(384x288, 25fps, 천장 카메라, 사람 크기 약 20x40 픽셀)에 맞춘 값이다.
 """

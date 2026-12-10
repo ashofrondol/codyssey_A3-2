@@ -4,10 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 uv sync
-uv run python scripts/download_data.py              # CAVIAR 영상 19개 + 정답 XML (이미 있으면 건너뜀)
-mkdir -p data/target logs
-[ -f data/target/box.png ] || curl -sL -o data/target/box.png https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data/box.png
-[ -f data/target/box_in_scene.png ] || curl -sL -o data/target/box_in_scene.png https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data/box_in_scene.png
+uv run python scripts/download_data.py              # CAVIAR 영상 19개 + 정답 XML + box.png (이미 있으면 건너뜀)
+mkdir -p logs
 uv run python scripts/make_target_video.py          # TARGET DETECTED 시연 영상
 
 uv run python tests/test_core.py | tee logs/test_core.log
