@@ -100,7 +100,9 @@ def main() -> None:
         tick = int(rows[0]["frame"]) + 2
         snap_dir = ROOT / "outputs" / "snapshots_zone"
         shutil.rmtree(snap_dir, ignore_errors=True)
-        s2 = app.run(["--source", str(WALK), "--no-display", "--zone", ZONE, "--zone-log", str(ROOT / "outputs" / "zone_tmp.csv"),
+        tmp_log = ROOT / "outputs" / "zone_tmp.csv"
+        tmp_log.unlink(missing_ok=True)          # 실행할 때마다 줄이 쌓이지 않게 지우고 시작
+        s2 = app.run(["--source", str(WALK), "--no-display", "--zone", ZONE, "--zone-log", str(tmp_log),
                       "--keys", f"{tick}:s,{tick + 1}:q", "--snapshot-dir", str(snap_dir)])
         shutil.copy(s2["snapshots"][0], ROOT / "figures" / "app_intrusion.png")
     p(f"\nCAVIAR 384x288 화면 없이 돌린 FPS(지수 이동 평균, 마지막 값): {s['final_fps']}")

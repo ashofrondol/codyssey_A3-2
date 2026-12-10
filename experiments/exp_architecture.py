@@ -48,6 +48,21 @@ def p(line: str = "") -> None:
 
 
 # --------------------------------------------------------------------------- 1. 추적 한 바퀴
+def label_once(ax, placed: list, x: float, y: float, text: str, color: str, size: int = 10,
+               anchor: tuple[float, float] | None = None) -> None:
+    """글자가 이미 놓인 글자와 겹치면 아래로 조금씩 내려 놓는다 (확대 그림에서 라벨이 포개지지 않게).
+    anchor를 주면 글자에서 그 점까지 가는 가는 선을 긋는다 (밀려난 라벨이 어느 점의 것인지 보이게)."""
+    w = 2.6 * len(text) * size / 10
+    y0 = y
+    while any(abs(x - px) < (w + pw) / 2 and abs(y - py) < 6 for px, py, pw in placed):
+        y += 6
+    placed.append((x, y, w))
+    if anchor is not None and y != y0:
+        ax.plot([anchor[0], x], [anchor[1], y], "-", color=color, lw=0.6)
+    ax.text(x, y, text, color=color, fontsize=size, ha="center", va="center",
+            bbox=dict(facecolor="black", alpha=0.55, pad=1.2, lw=0))
+
+
 def tracking_steps() -> None:
     cfg = AppConfig()
     an = VideoAnalyzer(cfg)
@@ -110,7 +125,9 @@ def tracking_steps() -> None:
 
     # ---- 그림
     setup_korean()
-    fig, axes = plt.subplots(2, 3, figsize=(16, 9.6))
+    mosaic = [["1", "1", "2", "2", "3", "3"], ["4", "4", "4", "6", "6", "6"], [".", "5", "5", "5", "5", "."]]
+    fig, ax_d = plt.subplot_mosaic(mosaic, figsize=(16, 13.5), height_ratios=[1, 1.05, 1.0])
+    axes = np.array([[ax_d["1"], ax_d["2"], ax_d["3"]], [ax_d["4"], ax_d["5"], ax_d["6"]]], dtype=object)
     rgb = frame[:, :, ::-1]
     ax = axes[0, 0]
     ax.imshow(rgb)
@@ -124,13 +141,15 @@ def tracking_steps() -> None:
 
     ax = axes[1, 0]
     ax.imshow(rgb)
+    placed: list = []
     for j, d in enumerate(dets):
         ax.add_patch(Rectangle((d.x, d.y), d.w, d.h, fill=False, ec="lime", lw=1.5))
         ax.plot(d.cx, d.cy, "o", color="lime", ms=4)
-        ax.text(d.x, d.y - 3, f"d{j}", color="lime", fontsize=12)
+        label_once(ax, placed, d.x + d.w / 2, d.y - 7, f"d{j}", "lime", 11)
     for key, tid, c, _, dis, _ in before:
         ax.plot(c[0], c[1], "x", color="red", ms=8, mew=2)
-        ax.text(c[0] + 4, c[1] + 10, f"T{key}" + (f"(ID {tid})" if tid else ""), color="red", fontsize=10)
+    for key, tid, c, _, dis, _ in sorted(before, key=lambda b: b[2][1]):
+        label_once(ax, placed, c[0], c[1] + 7, f"T{key}" + (f"(ID {tid})" if tid else ""), "#ff6060", 9, anchor=c)
     ax.set_title(f"④ 윤곽선 → 박스·중심점: 감지 {len(dets)}개(초록)\n빨간 ×: 직전 프레임 트랙 {len(before)}개의 위치")
 
     ax = axes[1, 1]
@@ -150,24 +169,25 @@ def tracking_steps() -> None:
 
     ax = axes[1, 2]
     ax.imshow(rgb)
-    for t in after.values():
+    placed = []
+    for t in sorted(after.values(), key=lambda t: t.disappeared):
         x, y, w, h = t.bbox
         if t.disappeared:
             ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="orange", lw=1.5, ls="--"))
-            ax.text(x, y + h + 10, f"T{t.key}(ID {t.tid}) 짝 없음 {t.disappeared}", color="orange", fontsize=10)
+            label_once(ax, placed, x + w / 2, y + h + 9, f"ID {t.tid} 짝 없음 {t.disappeared}", "orange", 9)
             continue
         color = "lime" if t.tid else "yellow"
         ax.add_patch(Rectangle((x, y), w, h, fill=False, ec=color, lw=1.5))
         pts = np.array(t.trail)
         if len(pts) > 1:
             ax.plot(pts[:, 0], pts[:, 1], "-", color="red", lw=1.2)
-        ax.text(x, y - 3, f"ID {t.tid}" if t.tid else f"새 후보 T{t.key}", color=color, fontsize=11)
+        label_once(ax, placed, x + w / 2, y - 7, f"ID {t.tid}" if t.tid else f"새 후보 T{t.key}", color, 10)
     ax.set_title("⑥ 할당 결과: 초록 = ID 유지, 노랑 = 새 후보(3번 이어지면 ID)\n주황 점선 = 짝 없음(15프레임까지 기억), 빨간 선 = 궤적")
     # ④, ⑥은 사람이 있는 곳만 확대 (감지 박스와 트랙 위치를 모두 담는 범위)
     xs = [d.x for d in dets] + [d.x + d.w for d in dets] + [b[2][0] for b in before]
     ys = [d.y for d in dets] + [d.y + d.h for d in dets] + [b[2][1] for b in before]
     x0, x1 = max(0, min(xs) - 12), min(rgb.shape[1], max(xs) + 20)
-    y0, y1 = max(0, min(ys) - 18), min(rgb.shape[0], max(ys) + 18)
+    y0, y1 = max(0, min(ys) - 18), min(rgb.shape[0], max(ys) + 40)
     for a in (axes[1, 0], axes[1, 2]):
         a.set_xlim(x0, x1)
         a.set_ylim(y1, y0)

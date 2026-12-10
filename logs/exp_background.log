@@ -1,7 +1,7 @@
 기본 설정: MotionConfig(method='mog2', learning_rate=0.005, history=500, var_threshold=16.0, diff_threshold=25, detect_shadows=False, warmup_frames=30, open_kernel=3, close_kernel=7, min_area=40, max_area_ratio=0.5, relearn_ratio=0.0, relearn_rate=0.3)
 영상: Meet_WalkSplit, Walk3, Browse2, Meet_Split_3rdGuy, Browse4, Fight_Chase (각 영상 40프레임부터)
 
-처리 속도(화면 그리기 제외, 병렬 실행 중): 평균 69 프레임/초
+처리 속도(화면 그리기 제외, 병렬 실행 중): 평균 76 프레임/초
 
 == 학습률 (MOG2) ==
 설정 | 걷는 사람 재현율 | 서 있는 사람 재현율 | 오탐/프레임 | 조각 수 | 합쳐짐 비율

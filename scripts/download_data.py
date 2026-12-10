@@ -1,7 +1,9 @@
-"""CAVIAR 공개 데이터셋(INRIA 로비 세트)에서 테스트 영상과 정답 XML을 받는다.
+"""CAVIAR 공개 데이터셋(INRIA 로비 세트)의 테스트 영상·정답 XML과, 특징점 매칭용 OpenCV 예제 이미지를 받는다.
 
-사용법:  uv run python scripts/download_data.py
+사용법:  uv run python scripts/download_data.py            (전부)
+         uv run python scripts/download_data.py Walk1      (영상 일부만 + 예제 이미지)
 결과:    data/caviar/<영상명>/<영상명>.mpg, <정답>.xml
+         data/target/box.png, box_in_scene.png  (OpenCV samples/data, Apache 2.0)
 
 출처: EC Funded CAVIAR project/IST 2001 37540, https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/
 라이선스: CC BY-SA (데이터셋 페이지 표기)
@@ -39,6 +41,11 @@ VIDEOS = [
 ]
 
 
+TARGET_DIR = ROOT.parent / "target"
+OPENCV_SAMPLES = "https://raw.githubusercontent.com/opencv/opencv/4.x/samples/data"
+TARGET_IMAGES = ["box.png", "box_in_scene.png"]
+
+
 def fetch(url: str, dst: Path) -> None:
     if dst.exists() and dst.stat().st_size > 0:
         print(f"  있음  {dst.relative_to(ROOT.parent.parent)}")
@@ -60,6 +67,9 @@ def main() -> int:
         print(name)
         fetch(f"{BASE}/{name}/{name}.mpg", ROOT / name / f"{name}.mpg")
         fetch(f"{BASE}/{name}/{gt}", ROOT / name / gt)
+    print("target (OpenCV 예제 이미지)")
+    for img in TARGET_IMAGES:
+        fetch(f"{OPENCV_SAMPLES}/{img}", TARGET_DIR / img)
     return 0
 
 

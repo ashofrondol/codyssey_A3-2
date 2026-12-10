@@ -177,37 +177,46 @@ def compare_mil() -> None:
             if r["조건"] == "단일 객체 이동":
                 ours[(r["영상명"], r["프레임 범위"])] = r["추적 유지율"]
     events = [e for e in build_events() if e.condition == "single"]
-    p("영상 | 프레임 | 내 Tracker 유지율 (results/tracking_records.csv) | MIL 잡은 비율 | MIL 속도")
-    rates, fpss = [], []
-    for e in events:
+    repeats = 5
+    p(f"MIL은 학습 샘플을 무작위로 뽑아 같은 장면이라도 실행마다 결과가 달라진다(cv2.setRNGSeed로도 고정되지 않음). "
+      f"그래서 장면마다 {repeats}번 돌려 평균과 최소~최대를 적는다.")
+    p("영상 | 프레임 | 내 Tracker 유지율 (results/tracking_records.csv) | MIL 잡은 비율 평균 (최소~최대) | MIL 속도")
+    per_run = np.zeros((repeats, len(events)))
+    fpss = []
+    for k, e in enumerate(events):
         gt = gt_of(e.video)
         gid = e.persons[0]
-        cap = cv2.VideoCapture(str(video_paths(e.video)[0]))
-        cap.set(cv2.CAP_PROP_POS_FRAMES, e.f0)
-        ok, frame = cap.read()
-        g0 = next(g for g in gt[e.f0] if g.gid == gid)
-        mil = cv2.TrackerMIL_create()
-        mil.init(frame, (g0.x, g0.y, g0.w, g0.h))
-        hit = n = 0
-        t0 = time.perf_counter()
-        for f in range(e.f0 + 1, e.f1 + 1):
+        rates = []
+        for rep in range(repeats):
+            cap = cv2.VideoCapture(str(video_paths(e.video)[0]))
+            cap.set(cv2.CAP_PROP_POS_FRAMES, e.f0)
             ok, frame = cap.read()
-            if not ok:
-                break
-            found, box = mil.update(frame)
-            g = next((g for g in gt.get(f, []) if g.gid == gid), None)
-            if g is None:
-                continue
-            n += 1
-            hit += bool(found) and _valid(g, tuple(box))[0]
-        dt = time.perf_counter() - t0
-        cap.release()
-        rate, fps = hit / max(n, 1), (e.f1 - e.f0) / dt
-        rates.append(rate)
-        fpss.append(fps)
-        p(f"{e.video} | {e.f0}-{e.f1} | {ours.get((e.video, f'{e.f0}-{e.f1}'), '?')} | {rate * 100:.1f}% | {fps:.0f}fps")
+            g0 = next(g for g in gt[e.f0] if g.gid == gid)
+            mil = cv2.TrackerMIL_create()
+            mil.init(frame, (g0.x, g0.y, g0.w, g0.h))
+            hit = n = 0
+            t0 = time.perf_counter()
+            for f in range(e.f0 + 1, e.f1 + 1):
+                ok, frame = cap.read()
+                if not ok:
+                    break
+                found, box = mil.update(frame)
+                g = next((g for g in gt.get(f, []) if g.gid == gid), None)
+                if g is None:
+                    continue
+                n += 1
+                hit += bool(found) and _valid(g, tuple(box))[0]
+            dt = time.perf_counter() - t0
+            cap.release()
+            rates.append(hit / max(n, 1))
+            fpss.append((e.f1 - e.f0) / dt)
+        per_run[:, k] = rates
+        p(f"{e.video} | {e.f0}-{e.f1} | {ours.get((e.video, f'{e.f0}-{e.f1}'), '?')} | "
+          f"{np.mean(rates) * 100:.1f}% ({min(rates) * 100:.1f}~{max(rates) * 100:.1f}%) | {np.mean(fpss[-repeats:]):.0f}fps")
     mine = [float(v.rstrip('%')) for v in ours.values()]
-    p(f"평균: 내 Tracker {np.mean(mine):.1f}% / MIL {np.mean(rates) * 100:.1f}%, MIL 평균 {np.mean(fpss):.0f}fps")
+    run_means = per_run.mean(axis=1) * 100
+    p(f"평균: 내 Tracker {np.mean(mine):.1f}% / MIL {run_means.mean():.1f}% "
+      f"(실행 {repeats}번의 10장면 평균: {', '.join(f'{v:.1f}' for v in run_means)}), MIL 평균 {np.mean(fpss):.0f}fps")
 
 
 def main() -> None:

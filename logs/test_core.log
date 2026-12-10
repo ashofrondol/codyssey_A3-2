@@ -3,6 +3,12 @@ test_hungarian
         (같은 행렬에서 Greedy는 352개(17.6%)에서 최솟값보다 컸다)
   통과  Hungarian 예시 [[1,2],[2,100]] -> 합 4
   통과  Greedy 예시 [[1,2],[2,100]] -> 합 101
+test_hungarian_gate
+  통과  막힌 칸이 있으면 Greedy는 5짜리 짝
+  통과  Hungarian(1e6 막기만): 짝 수를 늘리려 30 + 35를 고름
+  통과  Hungarian(짝 없음 벌점 gate/2): 5짜리 짝 하나만
+  통과  Tracker(hungarian)도 같은 결과
+  통과  gated Hungarian = 전수 탐색의 sum(gate - 비용) 최대 (300개)
 test_iou
   통과  IoU 같은 박스 = 1
   통과  IoU 절반 겹침 = 50/150
@@ -14,6 +20,8 @@ test_tracker
   통과  다시 나타나면 같은 ID로 이어 붙임
   통과  max_disappeared(3)를 넘으면 ID 삭제
   통과  새 물체는 min_hits(3) 뒤 새 ID 2
+  통과  ID 후보는 한 프레임 놓쳐도 유지: 보임-안 보임-보임-보임 -> ID
+  통과  ID 후보는 두 프레임 연속 놓치면 삭제: 다시 3번 이어져야 ID
   통과  거리 임계값보다 멀리 뛴 감지는 같은 ID로 잇지 않음
 test_kalman_and_iou_tracker
   통과  {'use_kalman': True}: 두 물체가 떨어져 움직이면 ID 2개 유지
@@ -42,5 +50,10 @@ test_zone_and_keys
   통과  s: 스냅샷 요청
   통과  입력 없음(-1): 상태 변화 없음
   통과  q: 종료
+test_cli_args
+  통과  --zone 10,20,30,40 -> (10, 20, 30, 40)
+  통과  --keys 30:s,60:p -> {30: 's', 60: 'p'}
+  통과  --light 200:0.5 -> [(200, 0.5)]
+  통과  잘못된 옵션 7개 모두 사용법 오류로 거절 (예외 추적 없음)
 
-모두 통과: 33개
+모두 통과: 44개
