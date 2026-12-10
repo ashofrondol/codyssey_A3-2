@@ -21,6 +21,7 @@
 - [보너스 과제](#보너스-과제)
 - [데이터셋](#데이터셋)
 - [명세에서 확인할 점](#명세에서-확인할-점)
+- [관련 논문](#관련-논문)
 - [참고 자료](#참고-자료)
 
 ## 프로젝트 개요
@@ -466,15 +467,205 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 | 보너스 3 "추적 유지율" | 정의가 없다 | 가려지지 않은 프레임 중 대표 ID(가장 많이 붙은 ID)로 잡힌 비율 |
 | 결과물 파일 이름·보고서 형식 | `tracker.py` 외에는 정하지 않았다 | 앱 `src/main.py`, 보고서 Markdown `report.md` |
 
+## 관련 논문
+
+이 저장소가 실제로 쓰는 방법의 원 논문이다. 원문 PDF(또는 공개 페이지)를 내려받아 텍스트를 뽑은 뒤, 아래 인용문이 원문에 있는지 하나씩 확인했다. 줄바꿈 하이픈과 띄어쓰기만 정리했고, 텍스트 추출에서 빠진 빼기 기호(−)는 원문 식대로 채웠다. 쪽수는 확인한 사본의 쪽이다(학술지 쪽 번호가 인쇄된 사본은 그 번호). 원문을 구하지 못한 논문은 인용 없이 서지 정보와 요약만 적었다. 개념을 처음부터 숫자로 설명한 내용은 [STUDY.md](STUDY.md)에 있다.
+
+| 방법 | 코드 위치 | 원 논문 | 원문 확인 |
+|---|---|---|---|
+| 혼합 가우시안 배경 모델 (MOG2의 바탕) | `src/motion.py` `BackgroundModel` | Stauffer & Grimson 1999 | 확인 |
+| MOG2 배경 차분 | `cv2.createBackgroundSubtractorMOG2` (`src/motion.py`) | Zivkovic 2004, Zivkovic & van der Heijden 2006 | 확인 |
+| 윤곽선 따라가기 | `cv2.findContours(..., RETR_EXTERNAL, ...)` (`src/motion.py` `detect_objects()`) | Suzuki & Abe 1985 | 못 함 |
+| Hungarian 할당 (보너스 1) | `src/hungarian.py`, `--matcher hungarian` | Kuhn 1955 | 확인 |
+| 칼만 필터 (보너스 4) | `cv2.KalmanFilter` (`src/tracker.py` `make_kalman()`), `--kalman` | Kalman 1960 | 확인 (옮겨 친 사본) |
+| 예측 + IoU + Hungarian 추적 구성 | `--kalman`, `--metric iou`, `--matcher hungarian` (각각 옵션), `TrackerConfig.min_hits` | Bewley 외 2016 (SORT) | 확인 |
+| SIFT, 비율 검사 | `cv2.SIFT_create`, `FeatureConfig.ratio` (`src/feature_match.py`) | Lowe 2004 | 확인 |
+| ORB, 해밍 거리 | `cv2.ORB_create`, `cv2.NORM_HAMMING` (`src/feature_match.py`) | Rublee 외 2011 | 확인 |
+| RANSAC 호모그래피 | `cv2.findHomography(..., cv2.RANSAC, 5.0)` (`src/feature_match.py`) | Fischler & Bolles 1981 | 확인 |
+| ID Switch 세기 | `src/evaluate.py` `count_id_switches()` | Bernardin & Stiefelhagen 2008 (CLEAR MOT) | 확인 |
+| 데이터셋 | `scripts/download_data.py`, `src/evaluate.py`(정답 XML) | CAVIAR Test Case Scenarios 페이지 | 페이지 확인 |
+
+#### 원 논문에서: Stauffer & Grimson (1999), 혼합 가우시안 배경 모델
+
+**C. Stauffer, W. E. L. Grimson, "Adaptive background mixture models for real-time tracking," Proc. IEEE CVPR, vol. 2, pp. 246–252, 1999.** (확인한 사본: [뉴욕 주립대 버펄로 강의 자료](https://www.cse.buffalo.edu/courses/cse725/peter/Stauffer_1999.pdf), 7쪽짜리 PDF)
+
+> "If only lighting changed over time, a single, adaptive Gaussian per pixel would be sufficient. In practice, multiple surfaces often appear in the view frustum of a particular pixel and the lighting conditions change." (2쪽, 2절)
+
+→ 한 픽셀에 "바닥", "지나가는 사람 옷", "햇빛 든 바닥"처럼 여러 모습이 번갈아 나오므로 종 모양(가우시안) 하나로는 모자라고 여러 개를 섞어야 한다는 것이 출발점이다. 직접 구현한 absdiff는 배경을 숫자 하나로 기억하는 방식이라, 조명 변화 실험에서 MOG2가 21프레임 만에 회복할 때 absdiff는 326프레임이 걸렸다([STUDY 2단계](STUDY.md#2단계-학습률--배경이-얼마나-빨리-바뀌나)).
+
+> "A match is defined as a pixel value within 2.5 standard deviations of a distribution" (4쪽, 2.1절)
+
+→ "이 분포와 같은 것으로 볼 범위"를 표준편차의 배수로 정한다. 이 저장소의 MOG2 설정 `var_threshold=16`은 거리의 **제곱** 기준이라 √16 = 4, 즉 4 표준편차 안이면 배경으로 본다. 원 논문의 2.5보다 너그럽다.
+
+> "The tracking system has the most difficulty with scenes containing high occurrences of objects that visually overlap." (6쪽, 4절)
+
+> "it was much more desirable to track an object and its shadow and avoid cropping or missing dark objects than it was to attempt to remove shadows." (6쪽, 4절)
+
+→ 25년 전 원 논문도 겹침을 가장 어려운 경우로 꼽았다. 이 저장소에서 겹침 실패율이 90%로 가장 높았던 것과 같다. 그림자를 지우려다 어두운 물체까지 깎는 문제도 같다. 이 저장소는 MOG2의 그림자 판정을 켰을 때 어두운 옷이 지워져 걷는 사람 재현율이 84.4% → 75.1%로 떨어져서 끄고 썼다([logs/exp_background.log](logs/exp_background.log)).
+
+> "the tracker was relatively robust to all but relatively fast lighting changes" (6쪽, 4절)
+
+→ 느린 변화는 학습률로 따라가지만 갑작스러운 변화에는 약하다. 밝기를 갑자기 절반으로 바꾸면 화면 99.5%가 전경이 되었다([report.md 3절](report.md#3-배경-모델링의-한계)).
+
+#### 원 논문에서: Zivkovic (2004), Zivkovic & van der Heijden (2006), MOG2
+
+**Z. Zivkovic, "Improved adaptive Gaussian mixture model for background subtraction," Proc. ICPR, vol. 2, pp. 28–31, 2004.** (확인한 사본: 저자 홈페이지에 있던 PDF의 [인터넷 아카이브 사본](https://web.archive.org/web/2014/http://www.zoranz.net/Publications/zivkovic2004ICPR.pdf), 4쪽)
+
+**Z. Zivkovic, F. van der Heijden, "Efficient adaptive density estimation per image pixel for the task of background subtraction," Pattern Recognition Letters, vol. 27, no. 7, pp. 773–780, 2006.** (확인한 사본: 저자 홈페이지에 있던 게재 전 원고의 [인터넷 아카이브 사본](https://web.archive.org/web/2014/http://www.zoranz.net/Publications/zivkovicPRL2006.pdf))
+
+OpenCV 소스의 `BackgroundSubtractorMOG2` 설명은 이 두 논문을 구현했다고 적는다(`modules/video/include/opencv2/video/background_segm.hpp`, 4.x 브랜치).
+
+> "Not only the parameters but also the number of components of the mixture is constantly adapted for each pixel." (2004, 1쪽, 1절)
+
+→ Stauffer & Grimson은 픽셀마다 가우시안 수를 고정했지만(예: 4개), MOG2는 픽셀마다 필요한 만큼만 쓴다. 늘 같은 바닥은 1개, 깜빡이는 모니터나 흔들리는 나무는 여러 개. 2006년 논문의 결론도 같은 내용이다: "The new GMM algorithm can automatically select the needed number of components per pixel." (2006, 6절)
+
+> "We define that a sample is 'close' to a component if the Mahalanobis distance from the component is for example less than three standard deviations." (2004, 2쪽, 3절)
+
+→ 원 논문의 예는 3 표준편차, OpenCV 기본값과 이 저장소의 `var_threshold=16`은 4 표준편차다. 값을 키우면 배경으로 보는 범위가 넓어져 잡음은 줄지만, 바닥과 밝기가 비슷한 옷은 놓친다.
+
+> "the object should be static for approximately log(1 − cf)/log(1 − α) frames. For example for cf = 0.1 and α = 0.001 we get 105 frames." (2004, 2쪽, 3절)
+
+→ 멈춘 물체가 배경으로 바뀌는 데 걸리는 프레임 수다. [STUDY 2단계](STUDY.md#2단계-학습률--배경이-얼마나-빨리-바뀌나)의 "α = 0.001 → 105프레임, α = 0.005 → 21프레임" 계산이 바로 이 식이다(cf = 0.1은 OpenCV의 배경 비율 0.9와 같은 뜻). 실제로 밝기를 바꾼 뒤 회복에 α = 0.001은 113프레임, α = 0.005는 21프레임이 걸려 식과 거의 같았다([logs/exp_background.log](logs/exp_background.log)). 서 있는 사람도 같은 식으로 배경에 먹힌다. α = 0.005면 약 21프레임(0.84초)이라, 1초 넘게 멈춘 사람이 조금씩 사라지는 이유다.
+
+#### 원 논문에서: Kuhn (1955), Hungarian 방법
+
+**H. W. Kuhn, "The Hungarian method for the assignment problem," Naval Research Logistics Quarterly, vol. 2, no. 1–2, pp. 83–97, 1955.** (확인한 사본: [미시간 대학교 강의 자료](https://web.eecs.umich.edu/~pettie/matching/Kuhn-hungarian-assignment.pdf), 스캔본)
+
+> "the "assignment problem" is the quest for an assignment of persons to jobs so that the sum of the n scores so obtained is as large as possible." (p.83, 초록)
+
+→ 원래 문제는 "사람 n명을 일 n개에 하나씩 맡겨 점수 합을 가장 크게"다. 이 저장소에서는 사람 = 트랙, 일 = 감지, 점수 = (임계값 − 거리)로 바꿔, 임계값 안에서 점수 합이 가장 큰 짝을 고른다(`src/tracker.py` `hungarian_gated()`). 합을 최대로 하는 것과 거리 합을 최소로 하는 것은 같은 문제다.
+
+> "Since it is impossible to improve this assignment by placing an unassigned individual in an unassigned job for which he qualifies, this assignment is said to be complete." (p.84, 2절)
+
+→ "더 이상 빈 사람을 빈 일에 넣을 수 없다"는 것과 "가장 좋은 짝"은 다르다. 원 논문은 이런 완성된 배정에서 출발해 사람을 다른 일로 옮기는(transfer) 방법으로 더 나은 배정을 찾는다. Greedy가 바로 "완성"에서 멈추는 방법이다. 무작위 5×5 행렬 500개 중 339개에서 Greedy의 합이 최적보다 컸다([실제 프레임워크와 비교](#실제-프레임워크와-비교)). 하지만 실제 추적에서는 Hungarian이 Greedy보다 낫지 않았다(겹침 IDSW 16 → 17). 겹칠 때는 감지가 1개뿐이라 고를 것이 없기 때문이다.
+
+#### 원 논문에서: Kalman (1960), 칼만 필터
+
+**R. E. Kalman, "A New Approach to Linear Filtering and Prediction Problems," Transactions of the ASME, Journal of Basic Engineering, vol. 82, series D, pp. 35–45, 1960.** (확인한 사본: [예일 대학교에 올라온 PDF](https://www.cs.yale.edu/homes/yry/readings/general/Kalman1960.pdf). 원문을 다시 타자해 만든 사본이라 쪽 배치가 원문과 다르다)
+
+> "We shall emphasize the concepts of state and state transition; in other words, linear systems will be specified by systems of first-order difference (or differential) equations." (서론)
+
+→ "상태"와 "상태가 다음 순간 어떻게 바뀌나"로 문제를 적는다. 이 저장소의 상태는 [x, y, 속도 x, 속도 y]이고 상태 전이는 "다음 위치 = 지금 위치 + 속도"(`make_kalman()`의 `transitionMatrix`)다.
+
+> "It is seen that all statistical calculations and results are based on first and second order averages; no other statistical data are needed." (서론)
+
+→ 필요한 것은 평균과 분산(퍼짐)뿐이다. 그래서 코드도 "움직임이 얼마나 불규칙한가(Q)"와 "감지 중심점이 얼마나 흔들리나(R = 4, 즉 ±2px)" 두 분산만 정한다. 이 설정에서 위치 보정 비율 K는 첫 보정 때 0.90에서 약 20프레임 뒤 0.38로 내려간다([STUDY 7단계](STUDY.md#7단계-iou와-칼만-필터)에서 계산).
+
+#### 원 논문에서: Bewley 외 (2016), SORT
+
+**A. Bewley, Z. Ge, L. Ott, F. Ramos, B. Upcroft, "Simple Online and Realtime Tracking," Proc. IEEE ICIP, 2016.** (확인한 사본: [arXiv:1602.00763](https://arxiv.org/abs/1602.00763) v2, 5쪽)
+
+> "only the bounding box position and size are used for both motion estimation and data association." (1쪽, 1절)
+
+→ SORT도 이 저장소처럼 외형 없이 위치와 크기만 쓴다. 차이는 감지기다. SORT는 학습된 검출기(Faster R-CNN)를 쓰고, 논문 초록은 검출기를 바꾸는 것만으로 추적 성능이 최대 18.9% 좋아졌다고 적는다.
+
+> "The assignment cost matrix is then computed as the intersection-over-union (IOU) distance between each detection and all predicted bounding boxes from the existing targets. The assignment is solved optimally using the Hungarian algorithm." (3쪽, 3.3절)
+
+→ 칼만 예측 박스 + IoU 비용 + Hungarian. 이 저장소의 보너스 1(Hungarian), 3(IoU), 4(칼만)가 SORT의 세 부품이다. 배경 차분 감지 위에서는 IoU + Hungarian(겹침 IDSW 20), 칼만 + Hungarian(17) 모두 기본 거리 + Greedy(16)보다 낫지 않았다. 셋을 한꺼번에 켠 조합은 재지 않았다([report.md 4절](report.md#규칙을-추가해서-해결하려-한-시도와-결과)).
+
+> "the new tracker then undergoes a probationary period where the target needs to be associated with detections to accumulate enough evidence in order to prevent tracking of false positives." (3쪽, 3.4절)
+
+→ 이 저장소의 `min_hits = 3`(3번 이어져야 ID를 줌)과 같은 생각이다.
+
+> "the constant velocity model is a poor predictor of the true dynamics" (3쪽, 3.4절)
+
+→ SORT 저자도 등속도 예측을 믿지 않아 놓친 트랙을 1프레임 만에 지웠다(T_Lost = 1). 이 저장소에서도 칼만 예측(평균 2.07px)이 "마지막 위치 그대로"(1.90px)보다 실제 위치에서 조금 멀었다([칼만 필터: 다음 위치 예측](#칼만-필터-다음-위치-예측---kalman)).
+
+#### 원 논문에서: Lowe (2004), SIFT와 비율 검사
+
+**D. G. Lowe, "Distinctive Image Features from Scale-Invariant Keypoints," International Journal of Computer Vision, vol. 60, no. 2, pp. 91–110, 2004.** (확인한 사본: [저자 홈페이지 PDF](https://www.cs.ubc.ca/~lowe/papers/ijcv04.pdf), 28쪽짜리 원고)
+
+> "By assigning a consistent orientation to each keypoint based on local image properties, the keypoint descriptor can be represented relative to this orientation and therefore achieve invariance to image rotation." (13쪽, 5절)
+
+→ 점마다 "주된 방향"을 재고 그 방향을 기준으로 무늬를 읽으므로, 사진을 화면 안에서 돌려도 같은 기술자가 나온다. 평면 회전 0~180도를 모두 찾은 이유다.
+
+> "we reject all matches in which the distance ratio is greater than 0.8, which eliminates 90% of the false matches while discarding less than 5% of the correct matches." (20쪽, 7.1절)
+
+→ 비율 검사의 출처다. 원 논문은 0.8, 이 저장소는 조금 더 엄격한 0.75를 쓴다. 0.85로 느슨하게 하면 3D 60도에서 ORB가 0% → 80% 찾았지만 엉터리 짝도 함께 늘 수 있다([report.md 5절](report.md#5-hand-crafted-feature의-한계)).
+
+> "textured planar surfaces can be identified reliably over a rotation in depth of up to 50 degrees in any direction" (25쪽, 8절)
+
+→ 원 논문이 밝힌 한계가 이 저장소의 측정과 그대로 맞았다. 3D 회전에서 SIFT는 50도까지 찾고(inlier 97개) 60도에서 실패했다(12개, 0%). ORB도 50도 36개 → 60도 6개였다([logs/exp_feature_matching.log](logs/exp_feature_matching.log)). 같은 절에서 Lowe는 3D 물체는 여러 방향에서 본 특징을 합쳐 인식하는 것이 낫다고 적었는데, 이 저장소의 "여러 각도 등록"이 SIFT를 70도까지 찾게 한 것과 같은 방향이다.
+
+#### 원 논문에서: Rublee 외 (2011), ORB
+
+**E. Rublee, V. Rabaud, K. Konolige, G. Bradski, "ORB: an efficient alternative to SIFT or SURF," Proc. IEEE ICCV, pp. 2564–2571, 2011.** (확인한 사본: Willow Garage 홈페이지에 있던 저자 사본의 [인터넷 아카이브 사본](https://web.archive.org/web/2015/http://www.willowgarage.com/sites/default/files/orb_final.pdf), 8쪽)
+
+> "we propose a very fast binary descriptor based on BRIEF, called ORB, which is rotation invariant and resistant to noise." (1쪽, 초록)
+
+→ ORB 기술자는 0/1 비트 묶음이라 "다른 비트 수"(해밍 거리)로 비교한다. 코드가 ORB에는 `cv2.NORM_HAMMING`, SIFT에는 `cv2.NORM_L2`를 쓰는 이유다([STUDY 9단계](STUDY.md#9단계-특징점-매칭--orb와-sift)).
+
+> "Our approach uses a simple but effective measure of corner orientation, the intensity centroid" (2쪽, 3.2절)
+
+→ 점 주변 밝기의 무게중심 방향을 그 점의 방향으로 삼는다. 계산식이 m10 / m00, m01 / m00으로, 이 저장소가 덩어리 중심점을 구할 때 쓰는 모멘트([STUDY 4단계](STUDY.md#4단계-윤곽선-면적-바운딩-박스-중심점))와 같다. 차이는 픽셀마다 1 대신 밝기를 곱한다는 것뿐이다.
+
+> "Matching performance of BRIEF falls off sharply for in-plane rotation of more than a few degrees" (3쪽, 4절)
+
+→ 방향을 재지 않은 BRIEF는 몇 도만 돌아도 무너진다. ORB는 방향을 맞춘 뒤 256쌍의 밝기 비교(논문에서 n = 256)를 하므로 평면 회전에 강하다. 하지만 3D로 기울어 무늬가 찌그러지는 것은 보정하지 못한다.
+
+#### 원 논문에서: Fischler & Bolles (1981), RANSAC
+
+**M. A. Fischler, R. C. Bolles, "Random Sample Consensus: A Paradigm for Model Fitting with Applications to Image Analysis and Automated Cartography," Communications of the ACM, vol. 24, no. 6, pp. 381–395, 1981.** (확인한 사본: [AIT 강의 자료](http://www.cs.ait.ac.th/~mdailey/cvreadings/Fischler-RANSAC.pdf), 스캔본)
+
+> "Classification errors, however, are gross errors, having a significantly larger effect than measurement errors, and do not average out." (p.383, I절)
+
+→ 특징점 짝에는 두 종류의 오류가 있다. 위치가 1~2픽셀 어긋난 것(측정 오류)은 평균을 내면 사라지지만, 아예 엉뚱한 점과 짝지어진 것(분류 오류)은 평균을 망친다. 비율 검사를 통과한 짝도 일부는 엉뚱한 짝이다.
+
+> "RANSAC uses as small an initial data set as feasible and enlarges this set with consistent data when possible." (p.383, II절)
+
+→ 호모그래피는 짝 4개면 정해지므로, 4쌍만 무작위로 골라 변환을 만들고 5px 안에 맞는 짝(inlier)을 센다. 이것을 여러 번 해서 가장 많이 맞는 변환을 고른다. `box_in_scene.png`에서 비율 검사를 통과한 42쌍 중 40쌍이 inlier였다([특징점 매칭 한 바퀴](#특징점-매칭-한-바퀴)).
+
+#### 원 논문에서: Bernardin & Stiefelhagen (2008), CLEAR MOT의 ID Switch
+
+**K. Bernardin, R. Stiefelhagen, "Evaluating Multiple Object Tracking Performance: The CLEAR MOT Metrics," EURASIP Journal on Image and Video Processing, vol. 2008, Article ID 246309, 2008.** (확인한 사본: [KIT 기관 저장소](https://publikationen.bibliothek.kit.edu/1000026323/2020897), 10쪽)
+
+> "A mismatch can occur when objects come close to each other and the tracker wrongfully swaps their identities. It can also occur when a track was lost and reinitialized with a different identity." (3쪽, 2.1.2절)
+
+→ 추적 평가에서 ID Switch(논문 용어로 mismatch)가 생기는 두 경우다. 이 저장소도 두 경우를 모두 센다. 겹친 뒤 ID가 뒤바뀐 것과, 놓쳤다가 새 ID로 다시 잡힌 것.
+
+> "only count mismatch errors once at the time frames where a change in object-hypothesis mappings is made" (3쪽, 2.1.2절)
+
+→ CLEAR MOT는 ID가 바뀐 순간마다 1번씩 센다. 과제 명세는 여기에 "5프레임 이상 다른 ID로 유지"라는 조건을 더했다. 그래서 같은 기록이라도 세는 법에 따라 숫자가 다르다. ID 순서가 1×10프레임, 2×4프레임, 1×10프레임이면 CLEAR MOT는 1 → 2, 2 → 1로 2번, 이 저장소(명세)는 2가 4프레임뿐이라 0번이다([STUDY 8단계](STUDY.md#8단계-id-switch와-추적-실패-세기)). 이 논문은 서론에서 공통 데이터로 추적기를 평가하려는 사례 중 하나로 CAVIAR 프로젝트를 든다(1쪽, 1절).
+
+#### 데이터셋 출처: CAVIAR
+
+**EC Funded CAVIAR project/IST 2001 37540, CAVIAR Test Case Scenarios.** (확인한 페이지: [에든버러 대학교 데이터셋 페이지](https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/), 2026-12-10 확인)
+
+> "The ground truth for these sequences was found by hand-labeling the images" (데이터셋 페이지)
+
+→ 이 저장소가 "정답"으로 쓰는 XML은 사람이 손으로 그린 박스다. 배경 차분이 만든 박스와 경계가 딱 맞지 않으므로, 이 저장소는 IoU 0.2 이상이거나 정답 중심이 내 박스 안에 있으면 같은 사람으로 본다([STUDY 8단계](STUDY.md#8단계-id-switch와-추적-실패-세기)).
+
+> "There are several people in the video sequence that are not boxed because they do not move over the course of the sequence." (데이터셋 페이지)
+
+→ 처음부터 끝까지 서 있는 사람은 정답에 없다. 배경 차분도 이런 사람은 배경으로 배우므로 대부분 문제가 되지 않지만, 처음에 서 있다가 떠나면 정답에 없는 "유령" 감지가 생길 수 있다([STUDY 2단계](STUDY.md#2단계-학습률--배경이-얼마나-빨리-바뀌나)).
+
+페이지는 영상 형식을 "half-resolution PAL standard (384 x 288 pixels, 25 frames per second)"로 적고, 데이터를 쓴 결과를 발표할 때 위 프로젝트 이름으로 출처를 밝혀 달라고 요청한다. 라이선스 표기는 [데이터셋](#데이터셋) 절에 있다.
+
+**원문을 확인하지 못한 논문** (인용 없음, 요약만)
+
+- S. Suzuki, K. Abe, "Topological structural analysis of digitized binary images by border following," Computer Vision, Graphics, and Image Processing, vol. 30, no. 1, pp. 32–46, 1985. — `cv2.findContours`의 알고리즘이다. 설치한 OpenCV 5.1.0의 함수 설명은 "`RETR_LIST`이면서 계층 정보를 요청하지 않을 때만 다른 병렬 알고리즘을 쓰고, 나머지는 모두 Suzuki85"라고 적는다. 이 저장소는 `RETR_EXTERNAL`이므로 Suzuki85를 쓴다. 흰 덩어리의 경계를 한 바퀴 따라가 점 목록을 만들고, `RETR_EXTERNAL`은 그중 가장 바깥 경계만 돌려준다(사람 몸 안의 구멍 경계는 버린다). 무료 원문을 찾지 못했다.
+
 ## 참고 자료
 
 - 과제 명세: [docs/A3-2.pdf](docs/A3-2.pdf)
 - CAVIAR 데이터셋: [Test Case Scenarios 페이지](https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/)
+
+**원 논문** (인용과 풀이는 [관련 논문](#관련-논문))
+
+- C. Stauffer, W. E. L. Grimson, "Adaptive background mixture models for real-time tracking" (CVPR 1999) — 혼합 가우시안 배경 모델
 - Z. Zivkovic, "Improved adaptive Gaussian mixture model for background subtraction" (ICPR 2004) — OpenCV MOG2
+- Z. Zivkovic, F. van der Heijden, "Efficient adaptive density estimation per image pixel for the task of background subtraction" (Pattern Recognition Letters 2006) — OpenCV MOG2
+- S. Suzuki, K. Abe, "Topological structural analysis of digitized binary images by border following" (CVGIP 1985) — `cv2.findContours` (원문 확인 못 함)
+- H. W. Kuhn, "The Hungarian Method for the Assignment Problem" (Naval Research Logistics Quarterly 1955)
+- R. E. Kalman, "A New Approach to Linear Filtering and Prediction Problems" (Journal of Basic Engineering 1960)
+- A. Bewley 외, "Simple Online and Realtime Tracking" (SORT, ICIP 2016, [arXiv:1602.00763](https://arxiv.org/abs/1602.00763)) — 공식 구현 [abewley/sort](https://github.com/abewley/sort)
+- D. G. Lowe, "Distinctive Image Features from Scale-Invariant Keypoints" (IJCV 2004) — SIFT, 비율 검사
 - E. Rublee 외, "ORB: An efficient alternative to SIFT or SURF" (ICCV 2011)
-- D. Lowe, "Distinctive Image Features from Scale-Invariant Keypoints" (IJCV 2004) — SIFT, 비율 검사
-- H. Kuhn, "The Hungarian Method for the Assignment Problem" (1955)
+- M. A. Fischler, R. C. Bolles, "Random Sample Consensus" (Communications of the ACM 1981) — RANSAC
+- K. Bernardin, R. Stiefelhagen, "Evaluating Multiple Object Tracking Performance: The CLEAR MOT Metrics" (EURASIP JIVP 2008) — ID Switch(mismatch) 정의
+
+**비교에 쓴 추적기와 라이브러리**
+
 - N. Wojke 외, "Simple Online and Realtime Tracking with a Deep Association Metric" (DeepSORT, 2017) — 공식 구현 [nwojke/deep_sort](https://github.com/nwojke/deep_sort)
-- A. Bewley 외, "Simple Online and Realtime Tracking" (SORT, 2016) — 공식 구현 [abewley/sort](https://github.com/abewley/sort)
 - Y. Zhang 외, "ByteTrack: Multi-Object Tracking by Associating Every Detection Box" (ECCV 2022) — 공식 구현 [ifzhang/ByteTrack](https://github.com/ifzhang/ByteTrack)
 - [scipy.optimize.linear_sum_assignment](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html), [filterpy](https://filterpy.readthedocs.io/)
