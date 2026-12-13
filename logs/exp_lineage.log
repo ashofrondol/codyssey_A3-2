@@ -1,0 +1,64 @@
+계보 그림 (연도와 이름은 README '계보' 절의 원문 확인 결과를 옮긴 것)
+
+== mot_lineage ==
+  갈래1  [이 과제]  Stauffer & Grimson (1999)
+  갈래1  [이 과제]  MOG2 (Zivkovic) (2004·2006)
+  갈래1             Faster R-CNN (2015)
+  갈래1             YOLOX (2021)
+  갈래2  [이 과제]  Kuhn (1955)
+  갈래2  [이 과제]  Kalman (1960)
+  갈래2             MIL (Babenko 외) (2009)
+  갈래2  [이 과제]  SORT (2016)
+  갈래2             DeepSORT (2017)
+  갈래2             Tracktor (2019)
+  갈래2             FairMOT (2020)
+  갈래2             ByteTrack (2021)
+  갈래2             MOTR (2021)
+  갈래2             OC-SORT (2022)
+  갈래3  [이 과제]  CLEAR MOT (2008)
+  갈래3             MOT16 벤치마크 (2016)
+  갈래3             IDF1 (Ristani 외) (2016)
+  갈래3             HOTA (Luiten 외) (2020)
+  계보 화살표
+    sg -> mog2  실선  
+    mog2 -> frcnn  점선  배경 빼기 → 사람 모양 학습
+    frcnn -> yolox  실선  
+    kuhn -> sort  점선  
+    kalman -> sort  점선  
+    frcnn -> sort  점선  
+    sort -> deepsort  실선  
+    deepsort -> fairmot  점선  
+    sort -> bytetrack  실선  
+    yolox -> bytetrack  점선  
+    sort -> ocsort  실선  
+    clear -> mot16  실선  
+    mot16 -> hota  실선  
+    idf1 -> hota  실선  
+
+== feature_lineage ==
+  갈래1             Moravec (1980)
+  갈래1  [이 과제]  Harris & Stephens (1988)
+  갈래1  [이 과제]  FAST (Rosten & Drummond) (2006)
+  갈래1             SuperPoint (2017)
+  갈래2  [이 과제]  SIFT (Lowe) (2004)
+  갈래2             BRIEF (2010)
+  갈래2  [이 과제]  ORB (Rublee 외) (2011)
+  갈래2             LIFT (2016)
+  갈래3  [이 과제]  RANSAC (Fischler & Bolles) (1981)
+  갈래3  [이 과제]  비율 검사 (Lowe) (2004)
+  갈래3             SuperGlue (2019)
+  갈래3             LoFTR (2021)
+  갈래3             LightGlue (2023)
+  계보 화살표
+    moravec -> harris  실선  
+    harris -> fast  점선  
+    fast -> orb  실선  
+    harris -> orb  실선  
+    brief -> orb  실선  
+    sift -> orb  점선  
+    sift -> ratio  실선  
+    lift -> superpoint  점선  
+    superpoint -> superglue  실선  
+    ratio -> superglue  점선  손 규칙 → 학습
+    superglue -> lightglue  실선  
+    superglue -> loftr  점선  

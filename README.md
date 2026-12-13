@@ -22,6 +22,8 @@
 - [데이터셋](#데이터셋)
 - [명세에서 확인할 점](#명세에서-확인할-점)
 - [관련 논문](#관련-논문)
+- [다중 객체 추적 계보: 이 과제의 방법은 어디쯤인가](#다중-객체-추적-계보-이-과제의-방법은-어디쯤인가)
+- [특징점 매칭 계보: 이 과제의 방법은 어디쯤인가](#특징점-매칭-계보-이-과제의-방법은-어디쯤인가)
 - [참고 자료](#참고-자료)
 
 ## 프로젝트 개요
@@ -161,6 +163,7 @@ uv run python src/main.py --source data/target/target_demo.mp4 --target data/tar
 | 앱 동작 확인 | `uv run python experiments/exp_app_demo.py` | [logs/exp_app_demo.log](logs/exp_app_demo.log), [logs/intrusion_demo.csv](logs/intrusion_demo.csv) |
 | 구조와 동작 원리 그림 | `uv run python experiments/exp_architecture.py` | [logs/exp_architecture.log](logs/exp_architecture.log), `figures/arch_*.png` |
 | 실제 라이브러리와 비교 | `uv run --with scipy --with filterpy python experiments/exp_framework_compare.py` | [logs/exp_framework_compare.log](logs/exp_framework_compare.log) |
+| 계보 그림 (데이터 안 씀) | `uv run python experiments/exp_lineage.py` | [logs/exp_lineage.log](logs/exp_lineage.log), `figures/mot_lineage.png`, `figures/feature_lineage.png` |
 
 **시드와 결정성**: 학습이나 무작위 초기화가 없어서 같은 영상이면 같은 결과가 나온다. 내 코드에서 무작위가 쓰이는 곳은 합성 장면의 잡음(`src/synth.py`, seed 0~4)과 검사용 무작위 행렬뿐이고 모두 고정했다. 비교용 OpenCV `TrackerMIL`만 실행마다 결과가 달라 5번 평균을 적었다. 배경 차분·특징점 실험은 개발 중 실행과 최종 실행의 숫자가 모두 같았다. **처리 속도(FPS)만은 컴퓨터 부하에 따라 달라진다.** 640×480에서 ORB 매칭까지 포함한 속도는 다른 작업이 많이 돌던 전체 실행에서 7.3fps, 부하가 적을 때 `exp_app_demo.py`만 돌리면 54.9fps, 침입 구역 수정 후 다시 돌렸을 때 81.8fps, 리뷰 반영 후 다시 돌린 현재 로그에서는 96.4fps(SIFT 19.9fps)로 실행마다 달랐다. 검출률·ID·이벤트 수 같은 다른 숫자는 실행마다 같았다.
 
@@ -185,7 +188,8 @@ codyssey_A3-2/
 │   ├── evaluate.py         # 정답과 비교해 ID Switch·추적 실패·유지율 세기
 │   └── plotting.py         # 그래프 공통 설정 (AppleGothic, 마이너스 기호)
 ├── experiments/            # exp_background, exp_feature_matching, exp_tracking, exp_app_demo,
-│                           # exp_architecture(동작 원리 그림), exp_framework_compare(라이브러리 비교)
+│                           # exp_architecture(동작 원리 그림), exp_framework_compare(라이브러리 비교),
+│                           # exp_lineage(계보 그림)
 ├── scripts/                # download_data.py, make_target_video.py, run_all.sh
 ├── tests/test_core.py      # Hungarian, Tracker 규칙, 측정 규칙, 침입 구역, 키 처리 검사
 ├── logs/  results/  figures/   # 실행 결과 (저장소에 포함)
@@ -481,8 +485,10 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 | 예측 + IoU + Hungarian 추적 구성 | `--kalman`, `--metric iou`, `--matcher hungarian` (각각 옵션), `TrackerConfig.min_hits` | Bewley 외 2016 (SORT) | 확인 |
 | SIFT, 비율 검사 | `cv2.SIFT_create`, `FeatureConfig.ratio` (`src/feature_match.py`) | Lowe 2004 | 확인 |
 | ORB, 해밍 거리 | `cv2.ORB_create`, `cv2.NORM_HAMMING` (`src/feature_match.py`) | Rublee 외 2011 | 확인 |
+| ORB 안의 부품: 점 찾기, 점 순위, 기술자 | `cv2.ORB_create` 기본값 (FAST 점 → Harris 점수로 순위(`ORB_HARRIS_SCORE`) → 방향을 맞춘 BRIEF) | Rosten & Drummond 2006 (FAST), Harris & Stephens 1988, Calonder 외 2010 (BRIEF) | 확인 |
 | RANSAC 호모그래피 | `cv2.findHomography(..., cv2.RANSAC, 5.0)` (`src/feature_match.py`) | Fischler & Bolles 1981 | 확인 |
 | ID Switch 세기 | `src/evaluate.py` `count_id_switches()` | Bernardin & Stiefelhagen 2008 (CLEAR MOT) | 확인 |
+| 단일 물체 추적 (비교용) | `cv2.TrackerMIL_create` (`experiments/exp_framework_compare.py`) | Babenko 외 2009 (MIL) | 확인 |
 | 데이터셋 | `scripts/download_data.py`, `src/evaluate.py`(정답 XML) | CAVIAR Test Case Scenarios 페이지 | 페이지 확인 |
 
 #### 원 논문에서: Stauffer & Grimson (1999), 혼합 가우시안 배경 모델
@@ -603,6 +609,34 @@ OpenCV 소스의 `BackgroundSubtractorMOG2` 설명은 이 두 논문을 구현�
 
 → 방향을 재지 않은 BRIEF는 몇 도만 돌아도 무너진다. ORB는 방향을 맞춘 뒤 256쌍의 밝기 비교(논문에서 n = 256)를 하므로 평면 회전에 강하다. 하지만 3D로 기울어 무늬가 찌그러지는 것은 보정하지 못한다.
 
+#### 원 논문에서: ORB의 부품, Harris & Stephens (1988), Rosten & Drummond (2006), Calonder 외 (2010)
+
+`cv2.ORB_create(nfeatures=1000)`는 세 부품을 이어 붙인 것이다. ① FAST로 점 후보를 넉넉히 뽑고, ② Harris 점수로 순위를 매겨 1000개를 남기고(설치한 OpenCV 5.1.0에서 `cv2.ORB_create().getScoreType()`이 `ORB_HARRIS_SCORE`), ③ 점마다 방향을 잰 뒤 BRIEF 기술자를 만든다. ORB 논문은 이 순서를 이렇게 적는다.
+
+> "FAST does not produce a measure of cornerness, and we have found that it has large responses along edges. We employ a Harris corner measure [11] to order the FAST keypoints." (Rublee 외, 2쪽, 3.1절. 사본은 위 ORB 항목과 같음)
+
+**C. Harris, M. Stephens, "A Combined Corner and Edge Detector," Proc. Alvey Vision Conference, 1988, [doi:10.5244/C.2.23](https://dx.doi.org/10.5244/C.2.23).** (확인한 사본: [영국 머신비전 협회 아카이브](https://bmva-archive.org.uk/bmvc/1988/avc-88-023.pdf), 6쪽)
+
+> "A corner can thus be detected by finding when the minimum change produced by any of the shifts is large." (3쪽, "MORAVEC REVISITED")
+
+→ 작은 창을 위·아래·옆으로 조금씩 밀어 본다. 평평한 바닥은 어느 쪽으로 밀어도 밝기가 거의 안 바뀌고, 선(엣지) 위에서는 선을 따라 밀면 안 바뀐다. **어느 쪽으로 밀어도 크게 바뀌는 곳**이 모서리다. 이런 점은 다른 사진에서도 같은 자리를 다시 찾기 쉬워서 특징점으로 쓴다. 이 생각은 Moravec(1980, CMU 기술 보고서. 원문은 읽지 않았고 Harris 논문의 참고 문헌 6번으로만 확인)에서 출발했다고 논문이 밝힌다.
+
+**E. Rosten, T. Drummond, "Machine learning for high-speed corner detection," Proc. ECCV, 2006.** (확인한 사본: [저자 홈페이지 PDF](https://www.edwardrosten.com/work/rosten_2006_machine.pdf), 14쪽. 학회 이름과 연도는 ORB 논문의 참고 문헌 23번에서 확인)
+
+> "The segment test criterion operates by considering a circle of sixteen pixels around the corner candidate p." (4쪽, 2.1절)
+
+> "machine learning can be used to derive a feature detector which can fully process live PAL video using less than 7% of the available processing time." (1쪽, 초록)
+
+→ 점 p를 둘러싼 원 위의 16픽셀 중 이어진 여러 개가 모두 p보다 확 밝거나 확 어두우면 모서리로 본다. 덧셈·뺄셈 비교뿐이라 빠르다. 같은 초록은 Harris가 PAL 영상을 실시간으로 처리하려면 처리 시간의 120%가 든다고 적었다. CAVIAR도 PAL 규격의 절반 크기(384×288, 25fps) 영상이다. ORB가 빠른 이유의 절반이 FAST다.
+
+**M. Calonder, V. Lepetit, C. Strecha, P. Fua, "BRIEF: Binary Robust Independent Elementary Features," Proc. ECCV, 2010.** (확인한 사본: [UBC 강의 자료](https://www.cs.ubc.ca/~lowe/525/papers/calonder_eccv10.pdf), 14쪽. 학회 연도는 ORB 논문의 참고 문헌 6번에서 확인)
+
+> "the descriptor similarity can be evaluated using the Hamming distance, which is very efficient to compute, instead of the L2 norm as is usually done." (1쪽, 초록)
+
+> "BRIEF is not designed to be rotationally invariant." (10쪽, 4절)
+
+→ BRIEF는 점 주변에서 정해 둔 픽셀 쌍의 밝기를 비교해 0/1로 적은 비트 묶음이다. 그래서 다른 비트 수(해밍 거리)로 비교한다. 하지만 사진이 돌면 비교하는 쌍의 위치도 같이 돌아 다른 비트가 나온다. ORB는 이 약점을 "점의 방향을 먼저 재고 그 방향으로 쌍을 돌려서" 고쳤다. 이 저장소에서 평면 회전 0~180도를 ORB가 모두 찾은 것이 그 결과다([logs/exp_feature_matching.log](logs/exp_feature_matching.log)). 반대로 점이 몰린 곳은 FAST·Harris가 정한다. `box.png`에서 ORB 점 865개 중 90.6%가 왼쪽 절반(글자와 그림이 많은 쪽)에 있었고, 그래서 왼쪽 50%를 가리면 실패했다.
+
 #### 원 논문에서: Fischler & Bolles (1981), RANSAC
 
 **M. A. Fischler, R. C. Bolles, "Random Sample Consensus: A Paradigm for Model Fitting with Applications to Image Analysis and Automated Cartography," Communications of the ACM, vol. 24, no. 6, pp. 381–395, 1981.** (확인한 사본: [AIT 강의 자료](http://www.cs.ait.ac.th/~mdailey/cvreadings/Fischler-RANSAC.pdf), 스캔본)
@@ -627,6 +661,14 @@ OpenCV 소스의 `BackgroundSubtractorMOG2` 설명은 이 두 논문을 구현�
 
 → CLEAR MOT는 ID가 바뀐 순간마다 1번씩 센다. 과제 명세는 여기에 "5프레임 이상 다른 ID로 유지"라는 조건을 더했다. 그래서 같은 기록이라도 세는 법에 따라 숫자가 다르다. ID 순서가 1×10프레임, 2×4프레임, 1×10프레임이면 CLEAR MOT는 1 → 2, 2 → 1로 2번, 이 저장소(명세)는 2가 4프레임뿐이라 0번이다([STUDY 8단계](STUDY.md#8단계-id-switch와-추적-실패-세기)). 이 논문은 서론에서 공통 데이터로 추적기를 평가하려는 사례 중 하나로 CAVIAR 프로젝트를 든다(1쪽, 1절).
 
+#### 원 논문에서: Babenko 외 (2009), MIL 단일 물체 추적 (비교용)
+
+**B. Babenko, M.-H. Yang, S. Belongie, "Visual Tracking with Online Multiple Instance Learning," Proc. IEEE CVPR, pp. 983–990, 2009.** (확인한 사본: [UCSD 연구실 PDF](https://vision.ucsd.edu/sites/default/files/publications/pdfs/Visual%20Tracking%20with%20Online%20Multiple%20Instance%20Learning.pdf), 8쪽)
+
+> "Slight inaccuracies in the tracker can therefore lead to incorrectly labeled training examples, which degrades the classifier and can cause further drift." (1쪽, 초록)
+
+→ [실제 프레임워크와 비교](#실제-프레임워크와-비교)에서 쓴 `cv2.TrackerMIL`의 원 논문이다. 이 방식은 "지금 박스 안 = 물체, 바깥 = 배경"으로 분류기를 계속 새로 배운다. 박스가 조금 어긋나면 배경 조각을 물체로 배우고, 그러면 더 어긋난다(drift). MIL은 박스 근처 여러 조각을 한 "꾸러미"로 묶어 "이 중 하나는 물체"라고만 가르쳐 이 문제를 줄이려 했다. 그래도 이 저장소의 측정에서는 단일 객체 10개 장면 평균 80.2%(5번 실행, 76.2~83.3%)로 내 Tracker(90.3%)보다 낮았고, 같은 Walk2 구간도 실행마다 0~56.9%로 갈렸다([logs/exp_framework_compare.log](logs/exp_framework_compare.log)). 장면마다 drift 때문인지는 확인하지 않았다. 이 MIL은 "물체 하나를 첫 박스부터 따라가는" 단일 물체 추적이라, 아래 [다중 객체 추적 계보](#다중-객체-추적-계보-이-과제의-방법은-어디쯤인가)와는 다른 갈래다.
+
 #### 데이터셋 출처: CAVIAR
 
 **EC Funded CAVIAR project/IST 2001 37540, CAVIAR Test Case Scenarios.** (확인한 페이지: [에든버러 대학교 데이터셋 페이지](https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/), 2026-12-10 확인)
@@ -644,6 +686,208 @@ OpenCV 소스의 `BackgroundSubtractorMOG2` 설명은 이 두 논문을 구현�
 **원문을 확인하지 못한 논문** (인용 없음, 요약만)
 
 - S. Suzuki, K. Abe, "Topological structural analysis of digitized binary images by border following," Computer Vision, Graphics, and Image Processing, vol. 30, no. 1, pp. 32–46, 1985. — `cv2.findContours`의 알고리즘이다. 설치한 OpenCV 5.1.0의 함수 설명은 "`RETR_LIST`이면서 계층 정보를 요청하지 않을 때만 다른 병렬 알고리즘을 쓰고, 나머지는 모두 Suzuki85"라고 적는다. 이 저장소는 `RETR_EXTERNAL`이므로 Suzuki85를 쓴다. 흰 덩어리의 경계를 한 바퀴 따라가 점 목록을 만들고, `RETR_EXTERNAL`은 그중 가장 바깥 경계만 돌려준다(사람 몸 안의 구멍 경계는 버린다). 무료 원문을 찾지 못했다.
+
+## 다중 객체 추적 계보: 이 과제의 방법은 어디쯤인가
+
+> **이 절에서 알 수 있는 것**: "영상에서 여러 사람을 찾아 ID를 이어 붙이는 문제"를 연구자들이 어떤 순서로 풀어 왔는지, 이 과제의 방법(배경 차분 + 중심점 거리 + Greedy, 보너스로 Hungarian·IoU·칼만)이 그 흐름의 어디에 있는지, 그리고 공인 벤치마크 숫자가 무엇을 말하는지.
+
+![다중 객체 추적 계보](figures/mot_lineage.png)
+
+*그림: 가로축은 연도(옛날은 좁게, 2000년·2012년부터 넓게 그림). 빨간 테두리 + 굵은 글씨가 이 과제가 쓰는 기술이다. SORT는 이 과제가 통째로 쓰지는 않지만 보너스 1(Hungarian)·3(IoU)·4(칼만)가 SORT의 세 부품이라 함께 표시했다. 실선은 앞 방법을 직접 고친 관계, 점선은 부품이나 문제의식을 물려받은 관계이며, 대표적인 연결만 그렸다. 연도는 아래 원문(또는 원문의 참고 문헌 목록)에서 확인한 것이고, arXiv에 먼저 올라온 논문은 arXiv 연도다. 학회·학술지 게재처는 따로 확인하지 않았다. 그림은 `uv run python experiments/exp_lineage.py`로 다시 만든다.*
+
+**이 과제는 2000년대 초반 감시 카메라 방식에 서 있다.** 감지는 Stauffer & Grimson(1999)과 MOG2(2004·2006)의 배경 차분, 연결은 1950~60년대의 할당(Kuhn)과 예측(Kalman)을 쓴다. 2016년 SORT부터는 감지를 **학습된 검출기**에 맡기고, 연결 규칙은 오히려 단순하게 둔다. 그 뒤 연구는 "위치만으로 모자란 정보"를 외형(DeepSORT, FairMOT), 낮은 점수 상자(ByteTrack), 가림 뒤 보정(OC-SORT), 트랜스포머(MOTR)로 채워 왔다. 각 방법의 원 논문 인용은 바로 아래 2절에 있다(이 과제가 쓰는 방법은 [관련 논문](#관련-논문)).
+
+### 1. 갈래마다 무엇이 바뀌었나
+
+**(1) 감지: "평소와 다른 픽셀" → "사람 모양"**
+
+1. **배경 차분 (Stauffer & Grimson 1999, MOG2 2004·2006)**: 픽셀마다 "평소 밝기"를 기억하고 다른 곳을 전경으로 본다. 카메라가 고정되어 있어야 하고, 사람인지 아닌지는 모른다. 두 사람이 붙으면 덩어리 하나가 된다. 이 과제의 감지 단계다.
+2. **학습된 검출기 (SORT가 쓴 Faster R-CNN 2015, ByteTrack이 쓴 YOLOX 2021)**: 사진 수만 장으로 "사람 모양"을 배운다. 배경이 필요 없어서 카메라가 움직여도 되고, 붙어 있는 두 사람도 각각 박스를 낸다. 박스마다 "얼마나 확실한가" 점수도 준다.
+
+**(2) 연결: 위치 → 위치 + 예측 → 외형 → 낮은 점수 상자 → 학습된 연결**
+
+1. **할당과 예측 (Kuhn 1955, Kalman 1960)**: "누구와 누구를 짝지을까"는 할당 문제, "다음에 어디 있을까"는 예측 문제다. 이 과제의 Greedy·Hungarian과 칼만이 여기다.
+2. **SORT (2016)**: 칼만 예측 박스 + IoU 비용 + Hungarian. 외형을 전혀 안 쓴다. 대신 좋은 검출기를 쓴다. 이 논문의 핵심 숫자는 **추적기는 그대로 두고 검출기만 바꾼 실험**이다(아래 2절).
+3. **DeepSORT (2017)**: SORT에 외형 특징(Re-ID, 사람 박스를 128개 숫자로 바꾼 것)을 더했다. 가렸다 다시 나온 사람을 "옷과 체형이 비슷한 쪽"과 다시 잇는다.
+4. **Tracktor (2019)**: 따로 연결 단계를 두지 않고, 검출기가 "이전 박스 근처에서 박스를 다시 맞추는" 기능으로 다음 위치를 찾는다.
+5. **FairMOT (2020)**: 검출과 외형 특징을 신경망 하나가 동시에 낸다. 따로 돌리던 두 신경망을 합쳐 빠르게 했다.
+6. **ByteTrack (2021)**: 점수가 낮은 박스(가려져 흐릿한 사람)도 버리지 않고 두 번째로 잇는다. 외형 없이 칼만 + IoU만 쓰는데도 MOT17에서 당시 가장 높은 점수를 냈다.
+7. **OC-SORT (2022)**: 가려진 동안 칼만이 "가던 방향"으로 계속 예측해 쌓인 오차를, 다시 보였을 때 실제 관측으로 고친다.
+8. **MOTR (2021)**: 트랜스포머가 "이 사람의 질의(track query)"를 프레임마다 넘겨주며 박스를 직접 낸다. 거리 행렬도, 할당도 없다.
+
+**(3) 평가: "몇 번 틀렸나" → "얼마나 오래 맞혔나" → "감지와 연결을 고르게"**
+
+- **MOTA (CLEAR MOT 2008, MOT16 벤치마크가 순위 기준으로 씀)**: MOTA = 1 − (놓친 수 + 헛것 수 + ID Switch 수) / 정답 박스 수. 예를 들어 정답 박스 100개 중 10개를 놓치고, 헛것 5개, ID Switch 2번이면 1 − 17/100 = **83%**. 놓침·헛것이 ID Switch보다 훨씬 흔하므로 **사실상 감지 점수**에 가깝다.
+- **IDF1 (2016)**: 각 정답 사람에게 추적기 ID 하나를 짝지어 두고, 그 짝이 맞은 박스의 비율을 정밀도·재현율로 재서 평균(조화 평균)을 낸다. **ID를 오래 지킬수록** 높다.
+- **HOTA (2020)**: 감지 정확도(DetA)와 연결 정확도(AssA)를 따로 재서 곱한 뒤 제곱근(기하 평균)을 낸다. 둘 중 하나만 좋아서는 높게 안 나온다.
+
+### 2. 원문에서 확인한 핵심 문장
+
+arXiv PDF를 내려받아 텍스트를 뽑고 아래 문장이 그대로 있는지 확인했다(줄바꿈 하이픈과 띄어쓰기만 정리). 쪽은 PDF 쪽이다.
+
+**A. Bewley 외, SORT, 2016** (서지와 사본은 [관련 논문](#관련-논문))
+
+> "we found that the detection quality has a significant impact on tracking performance when comparing the FrRCNN detections to ACF detections." (3쪽, 3.1절)
+
+→ 같은 SORT 추적기에 검출기만 바꾼 표 1(3쪽, MOT 검증 영상): 옛 방식 검출기(ACF)로는 MOTA **15.1**, 학습된 검출기 Faster R-CNN(VGG16)으로는 **34.0**. 연결 규칙은 하나도 안 바꿨는데 두 배가 넘었다. 이 과제가 [report.md 4절](report.md#4-거리-기반-추적의-본질적-한계)에서 연결 규칙을 12가지로 바꿔도 겹침 실패율이 90%에서 안 움직인 것과 같은 이야기다. 병목은 연결이 아니라 감지였다.
+
+**N. Wojke, A. Bewley, D. Paulus, "Simple Online and Realtime Tracking with a Deep Association Metric," 2017** ([arXiv:1703.07402](https://arxiv.org/abs/1703.07402))
+
+> "Experimental evaluation shows that our extensions reduce the number of identity switches by 45%, achieving overall competitive performance at high frame rates." (1쪽, 초록)
+
+→ 같은 검출 결과(MOT16)에서 ID Switch가 SORT 1,423번 → DeepSORT 781번(표 2, 4쪽). 외형 정보 하나로 ID Switch가 절반 가까이 줄었다. 이 과제에서 색 히스토그램(아주 단순한 외형)을 넣었을 때 겹침 IDSW가 16 → 14로 줄어든 것이 같은 방향의 작은 증거다([logs/exp_tracking.log](logs/exp_tracking.log)).
+
+**P. Bergmann, T. Meinhardt, L. Leal-Taixé, "Tracking without bells and whistles," 2019** ([arXiv:1903.05625](https://arxiv.org/abs/1903.05625))
+
+> "we exploit the bounding box regression of an object detector to predict the position of an object in the next frame, thereby converting a detector into a Tracktor." (1쪽, 초록)
+
+**Y. Zhang 외, "FairMOT: On the Fairness of Detection and Re-Identification in Multiple Object Tracking," 2020** ([arXiv:2004.01888](https://arxiv.org/abs/2004.01888), 확인한 판은 v6)
+
+> "previous works usually treat re-ID as a secondary task whose accuracy is heavily affected by the primary detection task." (1쪽, 초록)
+
+**Y. Zhang 외, "ByteTrack: Multi-Object Tracking by Associating Every Detection Box," 2021** ([arXiv:2110.06864](https://arxiv.org/abs/2110.06864), 확인한 판은 v3)
+
+> "The objects with low detection scores, e.g. occluded objects, are simply thrown away, which brings non-negligible true object missing and fragmented trajectories." (1쪽, 초록)
+
+> "in severe occlusion cases, Re-ID features are vulnerable and may lead to identity switches, instead, motion model behaves more reliably." (5쪽, 4.2절)
+
+→ 가려진 사람은 검출 점수가 낮아져 버려지고, 그래서 트랙이 끊긴다. 이 과제에도 같은 현상이 있다. 겹친 동안 덩어리 하나만 남고 다른 사람은 "감지 없음"이 된다(박스 하나가 정답 2명 이상을 품은 비율 6.4%, [logs/exp_background.log](logs/exp_background.log)). 다만 배경 차분에는 "낮은 점수 상자"라는 개념이 없어서 ByteTrack의 방법을 그대로 가져올 수 없다. 두 번째 문장은 "심하게 가리면 외형도 믿기 어렵다"는 뜻으로, 외형만 더하면 겹침이 다 풀린다는 기대를 누른다.
+
+**J. Cao 외, "Observation-Centric SORT: Rethinking SORT for Robust Multi-Object Tracking," 2022** ([arXiv:2203.14360](https://arxiv.org/abs/2203.14360), 확인한 판은 v3)
+
+> "While this assumption is acceptable for very short periods of occlusion, linear estimates of motion for prolonged time can be highly inaccurate." (1쪽, 초록)
+
+→ "가던 방향으로 계속 간다"는 칼만의 가정은 짧은 가림에만 맞는다. 이 과제에서 칼만을 켜도 겹침 IDSW가 16 → 17로 나아지지 않은 이유와 같다. CAVIAR 사람들은 겹친 채 같이 걷다 방향을 바꾼다.
+
+**F. Zeng 외, "MOTR: End-to-End Multiple-Object Tracking with Transformer," 2021** ([arXiv:2105.03247](https://arxiv.org/abs/2105.03247), 확인한 판은 v4)
+
+> "The post-processing nature of association prevents end-to-end exploitation of temporal variations in video sequence." (1쪽, 초록)
+
+→ 이 과제처럼 "감지 다음에 짝짓기 규칙"을 따로 붙이는 구조 자체를 문제로 본다. 사람이 짠 짝짓기 규칙 대신 시간에 따른 변화를 신경망이 데이터에서 배우게 한다.
+
+**평가 지표 원문**
+
+- A. Milan 외, "MOT16: A Benchmark for Multi-Object Tracking," 2016 ([arXiv:1603.00831](https://arxiv.org/abs/1603.00831)): "MOTA can also be negative in cases where the number of errors made by the tracker exceeds the number of all objects in the scene." (9쪽, 4.1.4절) → 틀린 수가 정답 수보다 많으면 MOTA가 0 아래로 내려간다. 위 식 그대로다.
+- E. Ristani 외, "Performance Measures and a Data Set for Multi-Target, Multi-Camera Tracking," 2016 ([arXiv:1609.01775](https://arxiv.org/abs/1609.01775)): "IDF1 is the ratio of correctly identified detections over the average number of ground-truth and computed detections." (9쪽, 식 11 아래)
+- J. Luiten 외, "HOTA: A Higher Order Metric for Evaluating Multi-Object Tracking," 2020 ([arXiv:2009.07736](https://arxiv.org/abs/2009.07736)): "currently used metrics MOTA and IDF1 overemphasize detection and association respectively." (1쪽, 1절)
+
+### 3. 숫자로 본 흐름: MOT17 점수
+
+**MOT17이 무엇인가**: 사람이 많은 보행자 영상 모음으로, 시험 세트의 정답은 공개하지 않고 MOTChallenge 서버에 결과를 제출해 점수를 받는다. ByteTrack 논문은 "half of the sequences are captured with camera motion"(표 4 설명, 8쪽)이라고 적었다. 카메라가 움직이면 배경 차분을 쓸 수 없어서 [docs/dataset_survey.md](docs/dataset_survey.md)에서 이 과제 데이터로 고르지 않았다. 아래는 **각자 고른 검출기를 쓰는 조건(private detection)** 의 시험 세트 점수다. 세 지표 모두 0~100, 높을수록 좋다.
+
+**값을 고른 방법**: 모든 숫자를 해당 논문의 표에서 직접 확인했다(쪽은 PDF 쪽). 같은 방법도 논문(판)마다 값이 다를 수 있어 "자기 논문 값"과 "다른 논문 표의 값"을 나눴다.
+
+| 방법 | 연도 | 무엇을 더했나 | MOTA / IDF1 / HOTA (자기 논문) | 다른 논문 표의 값 |
+|---|---|---|---|---|
+| Tracktor++ | 2019 | 검출기로 다음 위치 | (자기 논문 값은 확인 안 함) | 53.5 / 52.3 / 44.8 (MOTR 표 3, 11쪽) |
+| FairMOT | 2020 | 검출 + 외형 한 신경망 | 73.7 / 72.3 / – (표, 14쪽) | HOTA 59.3 (ByteTrack 표 4, 8쪽; OC-SORT 표 1, 7쪽) |
+| MOTR | 2021 | 트랜스포머, 짝짓기 없음 | 73.4 / 68.6 / 57.8 (표 3, 11쪽, v4) | 65.1 / 66.4 / – (ByteTrack 표 4), 71.9 / 68.4 / 57.2 (OC-SORT 표 1) |
+| ByteTrack | 2021 | 낮은 점수 상자 | **80.3 / 77.3 / 63.1** (표 4, 8쪽) | 같은 값 (MOTR 표 3; OC-SORT 표 1) |
+| OC-SORT | 2022 | 가림 뒤 칼만 보정 | 78.0 / 77.5 / **63.2** (표 1, 7쪽. ByteTrack과 같은 검출 결과) | |
+
+SORT와 DeepSORT는 MOT17 시험 세트의 자기 논문 값이 없다(SORT는 MOT15에서 MOTA 33.4, 표 2, 4쪽. DeepSORT는 MOT16에서 MOTA 61.4, 표 2, 4쪽). 대신 ByteTrack 논문이 **같은 YOLOX 검출 결과**로 MOT17 검증 세트에서 연결 방법만 바꿔 잰 표가 있다(표 2, 6쪽).
+
+| 연결 방법 (검출은 모두 같음) | 외형 | MOTA | IDF1 | ID Switch |
+|---|---|---|---|---|
+| SORT | 안 씀 | 74.6 | 76.9 | 291 |
+| DeepSORT | 씀 | 75.4 | 77.2 | 239 |
+| BYTE (ByteTrack의 연결) | 안 씀 | 76.6 | 79.3 | 159 |
+
+**표에서 읽을 것**
+
+- **검출기가 같으면 연결 방법의 차이는 몇 점이다**(MOTA 74.6 → 76.6). 반면 SORT 논문에서 검출기만 바꾸면 15.1 → 34.0이었다. 연결보다 감지가 점수를 크게 좌우한다는 것이 두 표의 공통점이다.
+- 외형(DeepSORT)이 ID Switch를 줄이지만(291 → 239), 낮은 점수 상자를 살리는 쪽(159)이 이 조건에서는 더 많이 줄였다. "외형이 정답"이라고 단정할 수 없다.
+- **이 과제의 숫자와 바로 비교하면 안 된다.** 이 과제는 MOTA·IDF1·HOTA를 계산하지 않았고, 영상(CAVIAR, 고정 카메라, 384×288)과 ID Switch 세는 법(명세의 "5프레임 이상 유지" 조건)도 다르다. 표는 "연구가 어디로 갔나"를 보여 줄 뿐이다.
+
+### 4. 이 과제의 한계와 후속 방법의 연결
+
+| 이 과제에서 잰 것 | 이 과제가 가정한 것 | 그 문제를 다룬 방법 | 정직한 한계 (원문 또는 측정에서) |
+|---|---|---|---|
+| 겹침 실패율 **90%**(9/10), 연결 규칙을 바꾼 12가지 중 가장 나은 것이 IDSW 16 → 14 ([report.md 4절](report.md#4-거리-기반-추적의-본질적-한계)) | 위치(중심점, IoU, 예측)만으로 누구인지 구분할 수 있다 | DeepSORT(외형), FairMOT(검출 + 외형) | ByteTrack 원문: 심한 가림에서는 외형도 ID Switch를 낸다 |
+| 박스 하나가 2명 이상을 품은 비율 **6.4%** | 움직이는 덩어리 하나 = 사람 한 명 | 학습된 검출기(SORT 이후 모두) | 많이 겹치면 검출기도 놓친다. ByteTrack은 그래서 낮은 점수 상자를 살렸다 |
+| 칼만을 켜도 겹침 IDSW 16 → 17 | 사람은 가던 방향으로 계속 간다 | OC-SORT(가림 뒤 관측으로 보정), MOTR(움직임을 학습) | OC-SORT 원문: 선형 예측은 긴 가림에서 크게 틀린다 |
+| 정지 실패율 **80%**, 조명 변화 실패율 **100%**(변화 없이 60%) | 사람 = 평소와 밝기가 다른 픽셀 | 학습된 검출기는 배경을 안 쓴다 | 이 저장소에서 돌려 보지 않았다. 아주 어둡거나 역광이면 검출기도 정보가 부족하다 |
+| 한 프레임 처리 395.1fps (CPU, [logs/exp_app_demo.log](logs/exp_app_demo.log)) | (계산이 가벼움) | ByteTrack 30fps (V100 GPU, 원문 초록) | 학습 방법은 GPU와 학습 데이터가 필요하다. MOT17은 CC BY-NC-SA라 비영리 조건도 붙는다 |
+
+**이 저장소에서 하지 않은 것**: 위 학습 기반 추적기는 구현하지도, CAVIAR에 돌려 보지도 않았다. 명세가 OpenCV 중심이기 때문이다. 이 절은 조사다.
+
+## 특징점 매칭 계보: 이 과제의 방법은 어디쯤인가
+
+> **이 절에서 알 수 있는 것**: 등록한 물체를 다른 사진에서 다시 찾는 "특징점 매칭"이 손으로 설계한 점·기술자에서 학습된 점·매칭기로 어떻게 바뀌었는지, 이 과제의 ORB·SIFT + 비율 검사 + RANSAC이 어디에 있는지.
+
+![특징점 매칭 계보](figures/feature_lineage.png)
+
+*그림: 읽는 법은 위 그림과 같다. 연도는 아래 원문 또는 원문의 참고 문헌 목록에서 확인했다(Moravec 1980은 Harris 논문의 참고 문헌으로만 확인). 그림은 `uv run python experiments/exp_lineage.py`로 다시 만든다.*
+
+**이 과제는 2004~2011년 방법을 그대로 쓴다.** 점 찾기(FAST + Harris 점수), 기술자(SIFT, ORB = 방향 맞춘 BRIEF), 짝 고르기(Lowe의 비율 검사), 검증(RANSAC 호모그래피)이 모두 사람이 정한 규칙이다. 2016년 이후 연구는 이 네 단계를 하나씩 학습으로 바꿨다. 원 논문 인용은 [관련 논문](#관련-논문)(SIFT, ORB와 그 부품, RANSAC)과 아래 2절에 있다.
+
+### 1. 갈래마다 무엇이 바뀌었나
+
+1. **점 찾기**: Moravec(1980)의 "창을 밀어 밝기 변화 보기" → Harris(1988)가 이를 식 하나(모서리 점수 R)로 정리 → FAST(2006)가 원 위 16픽셀 비교로 훨씬 빠르게 → SuperPoint(2017)는 신경망이 점과 기술자를 함께 낸다.
+2. **점 설명(기술자)**: SIFT(2004)는 점 주변 기울기 방향을 4×4칸 × 8방향 = 128개 숫자로 요약 → BRIEF(2010)는 밝기 비교 0/1 비트로 빠르게 → ORB(2011)는 BRIEF에 방향을 더해 회전에 강하게 → LIFT(2016)·SuperPoint(2017)는 사진 많이로 학습.
+3. **짝짓기와 검증**: RANSAC(1981)은 엉뚱한 짝을 걸러 내고, Lowe(2004)의 비율 검사는 "1등 짝이 2등보다 확실히 가까울 때만" 받는다. SuperGlue(2019)는 이 손 규칙 자리에 신경망을 넣어 두 사진의 점 전체를 보고 짝을 정하고, LoFTR(2021)은 점 찾기 단계 없이 픽셀 단위로 짝을 낸다. LightGlue(2023)는 SuperGlue를 더 빠르게 했다.
+
+### 2. 원문에서 확인한 핵심 문장
+
+**D. DeTone, T. Malisiewicz, A. Rabinovich, "SuperPoint: Self-Supervised Interest Point Detection and Description," 2017** ([arXiv:1712.07629](https://arxiv.org/abs/1712.07629), 확인한 판은 v4)
+
+> "For SIFT and ORB we use the default OpenCV implementations." (7쪽, 7.3절)
+
+> "We use an OpenCV implementation (findHomography() with RANSAC) with all the matches to compute the final homography estimate." (7쪽, 7.3절)
+
+→ 이 저장소와 같은 도구(OpenCV ORB·SIFT, `findHomography` + RANSAC, 점 최대 1000개)로 비교했다. 그래서 아래 표의 ORB·SIFT 행은 이 과제의 방법과 가장 가까운 공인 비교다.
+
+**P.-E. Sarlin 외, "SuperGlue: Learning Feature Matching with Graph Neural Networks," 2019** ([arXiv:1911.11763](https://arxiv.org/abs/1911.11763))
+
+> "Compared to traditional, hand-designed heuristics, our technique learns priors over geometric transformations and regularities of the 3D world through end-to-end training from image pairs." (1쪽, 초록)
+
+→ "손으로 짠 규칙"(이 과제의 비율 검사 0.75, inlier 15개 기준)을 사진 쌍에서 배운 것으로 바꾼다. 이 과제에서 3D 60도를 찾게 한 유일한 방법이 "비스듬한 모습을 미리 등록"(SIFT 0% → 100%)이었는데, 이것을 사람 손 대신 데이터로 하는 셈이다.
+
+**J. Sun 외, "LoFTR: Detector-Free Local Feature Matching with Transformers," 2021** ([arXiv:2104.00680](https://arxiv.org/abs/2104.00680))
+
+> "The global receptive field provided by Transformer enables our method to produce dense matches in low-texture areas, where feature detectors usually struggle to produce repeatable interest points." (1쪽, 초록)
+
+→ 무늬가 적은 곳에서는 점 찾기가 점을 못 낸다. 이 과제의 `box.png`가 그 예다. ORB 점 90.6%가 왼쪽 절반에 몰려, 왼쪽을 가리면 남은 오른쪽(무늬 적음)에 점이 거의 없어 실패했다. LoFTR은 점 찾기를 건너뛰어 이런 곳에서도 짝을 내려 한다.
+
+**P. Lindenberger, P.-E. Sarlin, M. Pollefeys, "LightGlue: Local Feature Matching at Light Speed," 2023** ([arXiv:2306.13643](https://arxiv.org/abs/2306.13643))
+
+> "the inference is much faster on image pairs that are intuitively easy to match, for example because of a larger visual overlap or limited appearance change." (1쪽, 초록)
+
+### 3. 숫자로 본 흐름: HPatches 호모그래피 추정
+
+**HPatches가 무엇인가**: 평평한 장면(LightGlue 논문은 "planar scenes", 6쪽)을 조명을 바꾸거나 시점을 바꿔 찍은 사진 묶음으로, 사진 쌍마다 정답 호모그래피가 있다. 찾은 호모그래피로 사진 네 귀퉁이를 옮겼을 때 정답 위치에서 몇 픽셀 어긋나는지로 채점한다. 이 과제의 "등록 이미지를 장면에서 찾아 사각형 그리기"와 같은 일이다.
+
+**표 1. SuperPoint 논문 표 4 (7쪽)**: 귀퉁이 오차가 ε픽셀 이하인 사진 쌍의 비율(0~1, 높을수록 좋음). 장면 116개(조명 57, 시점 59), 480×640, 점 최대 1000개.
+
+| 방법 | 종류 | ε = 1 | ε = 3 | ε = 5 |
+|---|---|---|---|---|
+| **ORB** (이 과제 기본) | 손 설계, 이진 | .150 | .395 | .538 |
+| **SIFT** (이 과제 `--feature sift`) | 손 설계 | **.424** | .676 | .759 |
+| LIFT | 학습 | .284 | .598 | .717 |
+| SuperPoint | 학습 | .310 | **.684** | **.829** |
+
+**표 2. LoFTR 논문 표 1 (6쪽)**: 귀퉁이 오차 곡선 아래 넓이(AUC, %). 표 1과 **계산법과 장면 수(조명 52, 시점 56)가 달라** 숫자를 섞어 비교하면 안 된다.
+
+| 방법 | 종류 | @3px | @5px | @10px |
+|---|---|---|---|---|
+| SuperPoint + SuperGlue | 학습된 점 + 학습된 매칭기 | 53.9 | 68.3 | 81.7 |
+| LoFTR | 점 찾기 없이 트랜스포머 | **65.9** | **75.6** | **84.6** |
+
+**표에서 읽을 것**
+
+- **ORB가 가장 낮다**(ε = 3에서 .395). 빠른 대신 정확도를 내준 방법이다. 이 과제에서도 3D 회전 50도에서 ORB inlier 36개, SIFT 97개로 SIFT가 더 버텼다([logs/exp_feature_matching.log](logs/exp_feature_matching.log)).
+- **학습이 늘 이기지는 않는다.** 가장 엄격한 ε = 1에서는 SIFT(.424)가 SuperPoint(.310)보다 높다. SuperPoint 저자도 SIFT와 "비슷하다(comparably)"고 적었다(7쪽). 학습 방법의 이점은 느슨한 기준(ε = 5)과 매칭기까지 학습한 뒤(표 2)에 크게 보인다.
+
+### 4. 이 과제의 한계와 후속 방법의 연결
+
+| 이 과제에서 잰 것 | 이 과제가 가정한 것 | 그 문제를 다룬 방법 | 정직한 한계 |
+|---|---|---|---|
+| 3D 60도에서 ORB inlier 6.2개, SIFT 12.2개로 둘 다 0% ([report.md 5절](report.md#5-hand-crafted-feature의-한계)) | 회전·크기만 보정하면 같은 기술자가 나온다 | 원근·조명을 섞은 사진으로 학습한 기술자(SuperPoint), 사진 쌍으로 학습한 매칭기(SuperGlue, LightGlue) | 표 1에서 보듯 학습된 점도 가장 엄격한 기준에서는 SIFT보다 낮을 수 있다. 이 저장소에서 돌려 보지 않았다 |
+| 왼쪽 50% 가림에서 ORB 실패(점 90.6%가 왼쪽) | 무늬 있는 곳에 점이 고르게 있다 | LoFTR(점 찾기 없이 짝짓기) | 무늬가 정말 없는 곳은 학습 방법도 근거가 없다. LoFTR은 RTX 2080Ti에서 640×480 한 쌍에 116ms(원문 3절) |
+| 여러 각도 등록으로 SIFT 3D 70도 100% (단, 같은 합성 함수라 실제보다 좋게 나온 값) | 볼 모습을 사람이 미리 등록한다 | SuperGlue류: 수많은 사진 쌍에서 변형을 배움 | 학습 데이터에 없던 변화(투명, 구겨짐)에는 다시 약해질 수 있다([report.md 6절](report.md#6-딥러닝이-필요한-이유)) |
+| 640×480에서 ORB 매칭 포함 96.4fps (CPU, 현재 로그) | (계산이 가벼움) | LightGlue: 쉬운 쌍은 일찍 끝내 빠르게 | 그래도 GPU 기준 속도다 |
+
+**원문을 확인하지 못한 것**: Moravec(1980) 기술 보고서, Faster R-CNN(2015)과 YOLOX(2021) 원문은 읽지 않았다(연도와 이름은 SORT·ByteTrack 논문의 참고 문헌 목록에서 확인). Tracktor++의 자기 논문 MOT17 값은 확인하지 않았고 MOTR 논문 표의 값만 옮겼다. 각 논문의 최종 게재 학회·학술지는 확인하지 않았다(arXiv 판만 확인).
 
 ## 참고 자료
 
@@ -663,9 +907,30 @@ OpenCV 소스의 `BackgroundSubtractorMOG2` 설명은 이 두 논문을 구현�
 - E. Rublee 외, "ORB: An efficient alternative to SIFT or SURF" (ICCV 2011)
 - M. A. Fischler, R. C. Bolles, "Random Sample Consensus" (Communications of the ACM 1981) — RANSAC
 - K. Bernardin, R. Stiefelhagen, "Evaluating Multiple Object Tracking Performance: The CLEAR MOT Metrics" (EURASIP JIVP 2008) — ID Switch(mismatch) 정의
+- C. Harris, M. Stephens, "A Combined Corner and Edge Detector" (Alvey Vision Conference 1988, [PDF](https://bmva-archive.org.uk/bmvc/1988/avc-88-023.pdf)) — ORB의 점 순위
+- E. Rosten, T. Drummond, "Machine learning for high-speed corner detection" (ECCV 2006) — FAST, ORB의 점 찾기
+- M. Calonder 외, "BRIEF: Binary Robust Independent Elementary Features" (ECCV 2010) — ORB 기술자의 바탕
+- B. Babenko, M.-H. Yang, S. Belongie, "Visual Tracking with Online Multiple Instance Learning" (CVPR 2009) — 비교에 쓴 `cv2.TrackerMIL`
 
-**비교에 쓴 추적기와 라이브러리**
+**비교에 쓴 추적기** (계보 절에서도 인용)
 
-- N. Wojke 외, "Simple Online and Realtime Tracking with a Deep Association Metric" (DeepSORT, 2017) — 공식 구현 [nwojke/deep_sort](https://github.com/nwojke/deep_sort)
-- Y. Zhang 외, "ByteTrack: Multi-Object Tracking by Associating Every Detection Box" (ECCV 2022) — 공식 구현 [ifzhang/ByteTrack](https://github.com/ifzhang/ByteTrack)
+- N. Wojke 외, "Simple Online and Realtime Tracking with a Deep Association Metric" (DeepSORT, 2017, [arXiv:1703.07402](https://arxiv.org/abs/1703.07402)) — 공식 구현 [nwojke/deep_sort](https://github.com/nwojke/deep_sort)
+- Y. Zhang 외, "ByteTrack: Multi-Object Tracking by Associating Every Detection Box" (ECCV 2022, [arXiv:2110.06864](https://arxiv.org/abs/2110.06864)) — 공식 구현 [ifzhang/ByteTrack](https://github.com/ifzhang/ByteTrack)
+
+**계보 절에서 인용한 논문** (인용과 풀이는 [다중 객체 추적 계보](#다중-객체-추적-계보-이-과제의-방법은-어디쯤인가), [특징점 매칭 계보](#특징점-매칭-계보-이-과제의-방법은-어디쯤인가))
+
+- P. Bergmann, T. Meinhardt, L. Leal-Taixé, "Tracking without bells and whistles" (Tracktor, [arXiv:1903.05625](https://arxiv.org/abs/1903.05625))
+- Y. Zhang 외, "FairMOT: On the Fairness of Detection and Re-Identification in Multiple Object Tracking" ([arXiv:2004.01888](https://arxiv.org/abs/2004.01888))
+- J. Cao 외, "Observation-Centric SORT: Rethinking SORT for Robust Multi-Object Tracking" (OC-SORT, [arXiv:2203.14360](https://arxiv.org/abs/2203.14360))
+- F. Zeng 외, "MOTR: End-to-End Multiple-Object Tracking with Transformer" ([arXiv:2105.03247](https://arxiv.org/abs/2105.03247))
+- A. Milan 외, "MOT16: A Benchmark for Multi-Object Tracking" ([arXiv:1603.00831](https://arxiv.org/abs/1603.00831)) — MOTA
+- E. Ristani 외, "Performance Measures and a Data Set for Multi-Target, Multi-Camera Tracking" ([arXiv:1609.01775](https://arxiv.org/abs/1609.01775)) — IDF1
+- J. Luiten 외, "HOTA: A Higher Order Metric for Evaluating Multi-Object Tracking" ([arXiv:2009.07736](https://arxiv.org/abs/2009.07736))
+- D. DeTone, T. Malisiewicz, A. Rabinovich, "SuperPoint: Self-Supervised Interest Point Detection and Description" ([arXiv:1712.07629](https://arxiv.org/abs/1712.07629))
+- P.-E. Sarlin 외, "SuperGlue: Learning Feature Matching with Graph Neural Networks" ([arXiv:1911.11763](https://arxiv.org/abs/1911.11763))
+- J. Sun 외, "LoFTR: Detector-Free Local Feature Matching with Transformers" ([arXiv:2104.00680](https://arxiv.org/abs/2104.00680))
+- P. Lindenberger, P.-E. Sarlin, M. Pollefeys, "LightGlue: Local Feature Matching at Light Speed" ([arXiv:2306.13643](https://arxiv.org/abs/2306.13643))
+
+**비교에 쓴 라이브러리**
+
 - [scipy.optimize.linear_sum_assignment](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linear_sum_assignment.html), [filterpy](https://filterpy.readthedocs.io/)
