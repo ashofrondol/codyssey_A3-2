@@ -4,7 +4,7 @@
    단일 객체 이동 10, 두 객체 겹침 10, 객체 일시 정지 5, 조명 변화 5
 2. 기본 설정(중심점 거리 + Greedy, config.py 기본값)으로 영상을 처음부터 돌려 트랙을 얻는다.
 3. 장면마다 명세 기준으로 ID Switch와 추적 실패를 센다 (src/evaluate.py).
-4. 같은 장면에서 매칭 방법(Greedy/Hungarian, 거리/IoU, 칼만)과 "규칙 추가" 시도를 비교한다.
+4. 같은 장면에서 매칭 방법(Greedy/Hungarian, 거리/IoU, 칼만)과 "규칙 추가"·재식별(re-ID) 시도를 비교한다.
 
 실행: uv run python experiments/exp_tracking.py   (결과: logs/exp_tracking.log, results/*.csv, figures/*.png)
 """
@@ -207,6 +207,11 @@ def main() -> None:
         ("규칙: 색 히스토그램 비용", variant(base, color_weight=30.0)),
         ("규칙 모두 (Hungarian+칼만+넓이+색)", variant(base, matcher="hungarian", use_kalman=True, size_gate=2.0,
                                                color_weight=30.0)),
+        # 재식별(re-ID): 딥러닝 없이 색 히스토그램으로 지워진 ID를 되살린다
+        ("re-ID: 실종자 명단 100프레임", variant(base, reid_frames=100)),
+        ("re-ID + 겹칠 때 색 갱신 멈춤 + 색 비용", variant(base, reid_frames=100, freeze_on_overlap=True, color_weight=30.0)),
+        ("re-ID + 갱신 멈춤 + 색 비용 + 칼만", variant(base, reid_frames=100, freeze_on_overlap=True, color_weight=30.0,
+                                                 use_kalman=True)),
         # 조명 급변 대응 시도 (보고서 7절: CCTV 배치)
         ("조명 대응: 전경 50% 넘으면 학습률 0.3", variant(base, motion={"relearn_ratio": 0.5, "relearn_rate": 0.3})),
     ]

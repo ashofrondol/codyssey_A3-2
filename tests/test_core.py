@@ -142,6 +142,41 @@ def test_kalman_and_iou_tracker() -> None:
         check(f"{kw}: 두 물체가 떨어져 움직이면 ID 2개 유지", sorted(v.tid for v in vis) == [1, 2])
 
 
+
+def test_reid() -> None:
+    """실종자 명단: 지워진 사람이 다시 나타나면 색이 같을 때만 예전 ID를 돌려받는다."""
+    def scene(people):                       # people: [(cx, cy, (B, G, R))]
+        f = np.zeros((240, 320, 3), np.uint8)
+        for cx, cy, col in people:
+            f[cy - 20:cy + 20, cx - 10:cx + 10] = col
+        return f, [det(cx, cy) for cx, cy, _ in people]
+
+    red, blue = (0, 0, 255), (255, 0, 0)
+    for reid, comer, want_same in ((0, red, False), (100, red, True), (100, blue, False)):
+        t = Tracker(TrackerConfig(min_hits=2, max_disappeared=15, reid_frames=reid))
+        for i in range(10):
+            t.update(*reversed(scene([(100 + i, 120, red)])))
+        first = t.visible_tracks()[0].tid
+        for _ in range(30):                  # 30프레임 사라짐 -> 15프레임 뒤 트랙 삭제
+            t.update([], np.zeros((240, 320, 3), np.uint8))
+        for i in range(5):                   # 40픽셀 떨어진 곳에 다시 나타남
+            f, d = scene([(150 + i, 120, comer)])
+            vis = t.update(d, f)
+        same = vis[0].tid == first
+        name = {(0, red): "re-ID 끔: 돌아온 사람이 새 ID", (100, red): "re-ID 켬: 같은 색이 돌아오면 예전 ID",
+                (100, blue): "re-ID 켬: 다른 색이면 새 ID"}[(reid, comer)]
+        check(name, same == want_same)
+
+    t = Tracker(TrackerConfig(min_hits=2, color_weight=30.0, freeze_on_overlap=True))
+    for i in range(5):                       # 떨어져 있을 때는 색을 배운다
+        t.update(*reversed(scene([(60, 120, red), (200, 120, blue)])))
+    before = t.tracks[0].hist.copy()
+    for i in range(5):                       # 박스가 닿을 만큼 가까워지면(빨강 박스 안에 파랑 일부) 갱신 멈춤
+        f, d = scene([(100, 120, red), (115, 120, blue)])
+        t.update(d, f)
+    check("겹친 프레임에는 색 히스토그램을 갱신하지 않음", np.allclose(before, t.tracks[0].hist))
+
+
 def test_measurement_rules() -> None:
     n, sw = count_id_switches([1] * 10 + [2] * 4 + [1] * 10)
     check("4프레임만 다른 ID는 ID Switch 아님 (5프레임 기준)", n == 0)
@@ -190,7 +225,7 @@ def test_zone_and_keys() -> None:
 
 
 if __name__ == "__main__":
-    for fn in (test_hungarian, test_hungarian_gate, test_iou, test_tracker, test_kalman_and_iou_tracker,
+    for fn in (test_hungarian, test_hungarian_gate, test_iou, test_tracker, test_kalman_and_iou_tracker, test_reid,
                test_measurement_rules, test_zone_and_keys, test_cli_args):
         print(fn.__name__)
         fn()

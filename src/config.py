@@ -57,6 +57,11 @@ class TrackerConfig:
     # 아래 두 개는 "규칙을 더해 ID Switch를 막아 보는" 실험용 옵션이다(0이면 끈다).
     size_gate: float = 0.0        # 넓이가 이 배수 이상 바뀌면 같은 객체로 보지 않는다 (예: 2.0이면 0.5배~2배만 허용)
     color_weight: float = 0.0     # 색 히스토그램 차이(0~1)에 이 값(픽셀 단위)을 곱해 거리 비용에 더한다
+    # 아래는 딥러닝 없이 "다시 나타난 사람을 같은 ID로" 알아보는 재식별(re-ID) 실험용 옵션이다(0/False면 끈다).
+    reid_frames: int = 0          # 지운 ID를 색 히스토그램과 함께 이 프레임 수만큼 "실종자 명단"에 보관한다
+    reid_max_color: float = 0.35  # 명단과 새 후보의 색 차이(Bhattacharyya 0~1)가 이보다 작아야 같은 사람으로 본다
+    reid_max_distance: float = 100.0  # 마지막으로 본 위치에서 이 거리(픽셀) 안에 나타나야 같은 사람으로 본다
+    freeze_on_overlap: bool = False   # 감지 박스가 다른 사람 박스와 겹친 프레임에는 색 히스토그램을 갱신하지 않는다
 
 
 @dataclass

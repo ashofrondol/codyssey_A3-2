@@ -19,6 +19,13 @@ update() 한 번의 순서
    짝이 없는 감지: 새 트랙(ID 없는 후보) 생성. 매칭 횟수가 min_hits에 닿으면 그때 새 ID를 준다.
    후보는 한 프레임 놓치는 것까지는 봐주고, 두 프레임 연속 놓치면 지운다.
 
+재식별(re-ID, 선택): 딥러닝 없이 색 히스토그램만으로 "다시 나타난 사람"을 알아본다.
+- 실종자 명단: ID가 있던 트랙을 지울 때 그 색 히스토그램과 마지막 위치를 reid_frames 프레임 동안 보관한다.
+- 후보가 ID를 받을 때(min_hits 도달) 새 번호를 주기 전에 명단부터 본다. 색 차이 < reid_max_color 이고
+  마지막 위치에서 reid_max_distance 안이면, 그중 색이 가장 비슷한 사람의 예전 ID를 돌려준다.
+- 겹칠 때 갱신 멈춤(freeze_on_overlap): 두 사람이 붙어 있으면 박스 안에 남의 색이 섞이므로,
+  그 프레임에는 색 히스토그램을 갱신하지 않는다. 평균(0.8 x 기존 + 0.2 x 새것)이 오염되는 것을 막는다.
+
 "사라진 객체"와 "새로 등장한 객체"의 구분 기준
 - 사라진 객체: 기존 트랙인데 이번 프레임 감지 중 임계값 안에 짝이 없다. 바로 지우지 않고
   max_disappeared 프레임 동안 마지막 위치(칼만이면 예측 위치)를 기억한다. 잠깐 가려지거나
@@ -70,7 +77,7 @@ def distance_matrix(points_a: np.ndarray, points_b: np.ndarray) -> np.ndarray:
 
 
 def color_hist(frame: np.ndarray, bbox: tuple[int, int, int, int]) -> np.ndarray | None:
-    """박스 안 색 분포(HSV의 H, S 2차원 히스토그램, 합 1로 정규화). 규칙 실험(color_weight)용."""
+    """박스 안 색 분포(HSV의 H, S 2차원 히스토그램, 합 1로 정규화). 규칙 실험(color_weight)과 재식별(reid_frames)용."""
     x, y, w, h = bbox
     roi = frame[max(0, y):y + h, max(0, x):x + w]
     if roi.size == 0:
@@ -110,6 +117,7 @@ class Track:
     kf: cv2.KalmanFilter | None = None
     predicted: tuple[float, float] | None = None
     hist: np.ndarray | None = None
+    lost_at: int = 0                          # 실종자 명단에 올라간 프레임 번호
 
     def match_point(self) -> tuple[float, float]:
         """매칭에 쓸 위치: 칼만 예측이 있으면 예측, 없으면 마지막으로 본 위치."""
@@ -149,6 +157,8 @@ class Tracker:
         self.next_key = 0
         self.next_id = 1
         self.frame_index = -1
+        self.lost: list[Track] = []          # 실종자 명단 (re-ID)
+        self.reidentified = 0                # 명단에서 예전 ID를 돌려준 횟수
 
     # ------------------------------------------------------------------ 비용 행렬
     def cost_matrix(self, dets: list, frame: np.ndarray | None = None) -> np.ndarray:
@@ -182,6 +192,10 @@ class Tracker:
                         cost[i, j] += cfg.color_weight * bh
         return np.where(blocked, BLOCKED, cost)
 
+    @property
+    def use_hist(self) -> bool:
+        return self.cfg.color_weight > 0 or self.cfg.reid_frames > 0
+
     def gate(self) -> float:
         """짝으로 인정하는 가장 큰 비용 (거리 임계값 또는 1 - 최소 IoU, 색 비용을 켜면 그 최댓값도 더함)."""
         base = self.cfg.max_distance if self.cfg.metric == "distance" else 1.0 - self.cfg.min_iou
@@ -208,8 +222,10 @@ class Tracker:
         matched_t, matched_d = set(), set()
         if self.tracks and dets:                                 # 2~4. 비용 행렬과 짝짓기
             cost = self.cost_matrix(dets, frame)
-            for r, c in self.assign(cost):
-                self._update_track(self.tracks[r], dets[c], frame)
+            pairs = self.assign(cost)
+            frozen = self._overlapping(pairs, dets) if cfg.freeze_on_overlap else set()
+            for r, c in pairs:
+                self._update_track(self.tracks[r], dets[c], frame, update_hist=c not in frozen)
                 matched_t.add(r)
                 matched_d.add(c)
 
@@ -218,15 +234,47 @@ class Tracker:
             if i not in matched_t:
                 t.disappeared += 1
                 if t.disappeared > cfg.max_disappeared or (t.tid is None and t.disappeared > 1):
+                    if cfg.reid_frames > 0 and t.tid is not None and t.hist is not None:
+                        t.lost_at = self.frame_index
+                        self.lost.append(t)                      # 실종자 명단에 올린다
                     continue                                     # ID 삭제 (ID 받기 전 후보는 2프레임 연속 놓치면 삭제)
             survivors.append(t)
         self.tracks = survivors
+        self.lost = [t for t in self.lost if self.frame_index - t.lost_at <= cfg.reid_frames]
 
         for j, d in enumerate(dets):                             # 5. 짝 없는 감지: 새 트랙
             if j not in matched_d:
                 self._new_track(d, frame)
 
         return self.visible_tracks()
+
+    def _overlapping(self, pairs: list[tuple[int, int]], dets: list) -> set[int]:
+        """짝이 된 감지 중, 박스가 다른 트랙(예측 박스) 또는 다른 감지와 겹치는 감지 번호."""
+        out = set()
+        for r, c in pairs:
+            box = dets[c].bbox
+            others = [t.match_box() for i, t in enumerate(self.tracks) if i != r and t.tid is not None]
+            others += [d.bbox for j, d in enumerate(dets) if j != c]
+            if any(iou(box, o) > 0 for o in others):
+                out.add(c)
+        return out
+
+    def _reidentify(self, t: Track) -> int | None:
+        """실종자 명단에서 t와 같은 사람을 찾아 그 예전 ID를 돌려준다(없으면 None)."""
+        if t.hist is None:
+            return None
+        best, best_d = None, self.cfg.reid_max_color
+        for k, old in enumerate(self.lost):
+            dx, dy = t.centroid[0] - old.centroid[0], t.centroid[1] - old.centroid[1]
+            if (dx * dx + dy * dy) ** 0.5 > self.cfg.reid_max_distance:
+                continue
+            d = cv2.compareHist(old.hist, t.hist, cv2.HISTCMP_BHATTACHARYYA)
+            if d < best_d:
+                best, best_d = k, d
+        if best is None:
+            return None
+        self.reidentified += 1
+        return self.lost.pop(best).tid
 
     def visible_tracks(self) -> list[Track]:
         return [t for t in self.tracks if t.tid is not None and t.disappeared == 0]
@@ -237,19 +285,19 @@ class Tracker:
         self.next_key += 1
         if self.cfg.use_kalman:
             t.kf = make_kalman(d.cx, d.cy)
-        if self.cfg.color_weight > 0 and frame is not None:
+        if self.use_hist and frame is not None:
             t.hist = color_hist(frame, d.bbox)
         self._maybe_confirm(t)
         self.tracks.append(t)
 
-    def _update_track(self, t: Track, d, frame) -> None:
+    def _update_track(self, t: Track, d, frame, update_hist: bool = True) -> None:
         t.bbox, t.centroid, t.area = d.bbox, d.centroid, d.area
         t.disappeared = 0
         t.hits += 1
         t.trail.append((int(d.cx), int(d.cy)))
         if t.kf is not None:
             t.kf.correct(np.array([[d.cx], [d.cy]], np.float32))
-        if self.cfg.color_weight > 0 and frame is not None:
+        if self.use_hist and frame is not None and (update_hist or t.hist is None):
             h = color_hist(frame, d.bbox)
             if h is not None:
                 t.hist = h if t.hist is None else cv2.addWeighted(t.hist, 0.8, h, 0.2, 0)
@@ -257,5 +305,9 @@ class Tracker:
 
     def _maybe_confirm(self, t: Track) -> None:
         if t.tid is None and t.hits >= self.cfg.min_hits:
+            old = self._reidentify(t) if self.lost else None
+            if old is not None:
+                t.tid = old
+                return
             t.tid = self.next_id
             self.next_id += 1
