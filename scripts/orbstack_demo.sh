@@ -22,6 +22,7 @@ REPO="codyssey_A3-2"
 MACHINE="${MACHINE:-codyssey}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SERVE_PORT=""
+SERVE_PATH=""
 RESULTS="outputs/demo"
 MODE=demo
 SERVE=0
@@ -87,6 +88,8 @@ run_inside() {
   export UV_PYTHON_PREFERENCE=only-managed   # Python도 uv가 받은 것을 쓴다 (Ubuntu 기본 3.12와 섞지 않음)
   export MPLBACKEND=Agg                       # 창 없이 그림 파일만 만든다
   export PYTHONUNBUFFERED=1
+  # Jupyter 접속 비밀번호(토큰). Mac에서 실행하면 Mac이 만들어 넘겨 주고, Ubuntu에서 직접 실행하면 여기서 만든다
+  export JUPYTER_TOKEN="${JUPYTER_TOKEN:-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')}"
 
   say "설치 1/3: 시스템 패키지"
   if [ "$(uname -s)" = "Linux" ] && command -v apt-get >/dev/null 2>&1; then
@@ -149,6 +152,7 @@ run_on_mac() {
     exit 1
   fi
   orb start >/dev/null 2>&1 || true
+  JUPYTER_TOKEN="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
 
   if ! orb list 2>/dev/null | awk '{print $1}' | grep -qx "$MACHINE"; then
     say "Ubuntu 24.04 LTS 머신 '$MACHINE' 만들기 (처음 한 번, 1~2분)"
@@ -173,14 +177,14 @@ run_on_mac() {
 
   if [ "$SERVE" = 1 ]; then
     # 서버가 뜰 시간을 두고 Mac 브라우저를 연다 (OrbStack이 머신의 포트를 Mac localhost로 연결)
-    ( sleep 20; open "http://localhost:$SERVE_PORT" ) >/dev/null 2>&1 &
+    ( sleep 20; open "http://localhost:$SERVE_PORT$SERVE_PATH${SERVE_PATH:+$JUPYTER_TOKEN}" ) >/dev/null 2>&1 &
   fi
 
   say "머신 '$MACHINE' 안에서 설치와 시연 시작"
   local args=(--inside)
   [ "$MODE" = full ] && args+=(--full)
   [ "$SERVE" = 1 ] && args+=(--serve)
-  orb -m "$MACHINE" bash "$dest/scripts/orbstack_demo.sh" "${args[@]}"
+  orb -m "$MACHINE" env JUPYTER_TOKEN="$JUPYTER_TOKEN" bash "$dest/scripts/orbstack_demo.sh" "${args[@]}"
 
   local view="$HOME/OrbStack/$MACHINE$dest"
   say "끝. Mac에서 결과 보기: $view"
