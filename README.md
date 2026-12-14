@@ -137,6 +137,50 @@ main.py (반복)                         pipeline.VideoAnalyzer.step(frame)
 
 ![픽셀 하나의 밝기와 배경 B, 전경 판정](figures/mech_background_pixel.png)
 
+#### MOG2는 어떤 모델이고, 왜 학습률이 있나
+
+**어떤 모델인가.** MOG2는 "Mixture of Gaussians(가우시안 혼합)"의 OpenCV 두 번째 구현이다(첫 번째 MOG는 KaewTraKulPong & Bowden 2001, MOG2는 Zivkovic 2004·2006). **신경망이 아니라 픽셀마다 따로 두는 통계 모델**이다. 픽셀 하나하나가 "이 자리에 보통 어떤 색이 나오는가"를 종 모양 분포(가우시안) 최대 5개로 기억한다. 가우시안 하나는 숫자 5개(무게 1, 평균 색 B·G·R 3, 분산 1)라, 384×288 영상이면 110,592픽셀 × 5개 × 5 = 2,764,800개의 숫자를 기억한다. 무게가 큰 가우시안부터 더해 90%(backgroundRatio 0.9)를 넘을 때까지가 "배경"이고, 현재 색이 이 배경 가우시안 어느 것과도 (차이)² > 16 × 분산이면 전경이다.
+
+| | MOG2 (이 과제) | 딥러닝 검출기 (YOLO 등, 명세상 금지) |
+|---|---|---|
+| 무엇을 기억하나 | 픽셀마다 "보통 나오는 색"의 평균·분산·무게 | 사람·차 같은 **물체의 모양** |
+| 언제 정하나 | 영상을 재생하면서 매 프레임. 빈 상태에서 시작 | 미리 수많은 사진으로 훈련해 둔 가중치 파일 |
+| 어떻게 고치나 | 아래의 평균 갱신 공식(덧셈·곱셈) | 경사 하강법(오차를 줄이는 방향으로 가중치를 조금씩 이동) |
+| 영상이 끝나면 | 버린다. 다른 영상으로 넘어가지 않는다 | 가중치는 그대로 남아 다른 영상에도 쓴다 |
+| 사람이라는 것을 아나 | 모른다. 색이 달라진 곳만 안다 | 안다 |
+
+**왜 학습률이 있나.** 배경도 바뀌기 때문이다. 해가 지거나 조명이 켜지고, 누가 가방을 내려놓는다. 배경 모델이 처음 본 모습만 고집하면 이런 곳이 계속 전경으로 남는다. 그래서 매 프레임 통계를 조금씩 새 프레임 쪽으로 고친다. 이것을 "학습"이라 부르지만 딥러닝의 훈련이 아니라 **이동 평균을 갱신하는 것**이고, 학습률 a는 "새 프레임을 얼마나 섞을지"다. OpenCV MOG2가 매 프레임 하는 일(Zivkovic 2004의 식, `apply(frame, learningRate=a)`):
+
+1. 현재 색 x와 가장 가까운 가우시안을 찾는다(차이² < 9 × 분산, 즉 3 표준편차 안). 찾은 것만 o = 1, 나머지는 o = 0.
+2. 무게: w ← w + a × (o − w) − a × 0.05. 맞은 가우시안은 무거워지고 나머지는 가벼워진다(0.05는 거의 안 쓰이는 가우시안을 지우려는 작은 감점). 그 뒤 무게 합을 1로 맞춘다.
+3. 맞은 가우시안의 평균과 분산: μ ← μ + (a / w) × (x − μ), 분산 ← 분산 + (a / w) × ((x − μ)² − 분산). 분산은 4~75 안으로 자른다.
+4. 맞는 가우시안이 없으면 가장 가벼운 것을 버리고 새 가우시안(무게 a, 평균 x, 분산 15)을 만든다.
+
+숫자로 보면([logs/exp_mog2_learning_rate.log](logs/exp_mog2_learning_rate.log), 한 채널로 단순화, a = 0.005): 평균 132, 분산 20, 무게 1인 바닥 가우시안에 134가 들어오면 차이² 4 < 180이라 같은 가우시안이고, 평균은 132 + 0.005 × 2 = 132.010, 분산은 20 + 0.005 × (4 − 20) = 19.920으로 아주 조금 움직인다. 검은 옷 24가 들어오면 차이² 11,664 > 16 × 20 = 320이라 전경이고, 새 가우시안(무게 0.005, 평균 24)이 생긴다. 앱은 a를 직접 0.005로 준다(`MotionConfig.learning_rate`). a를 주지 않으면(−1) OpenCV가 1 / min(2 × 본 프레임 수, history 500)으로 정한다.
+
+**학습률이 정하는 것: 멈춘 물체가 배경이 되는 시간.** 물체가 멈춰 서면 그 픽셀에서는 매 프레임 새 가우시안만 맞으므로, 옛 바닥 가우시안의 무게가 매 프레임 (1 − a)배로 줄어든다. 이 무게가 0.9 아래로 내려가면 "무게 합 90%"를 채우려고 물체의 가우시안까지 배경에 들어간다. 그래서 n = ln 0.9 ÷ ln(1 − a) 프레임 뒤에 멈춘 물체가 사라진다. 20×20 장면에서 바닥(132)에 어두운 물체(24)를 세워 앱과 같은 설정으로 잰 값이다(`uv run python experiments/exp_mog2_learning_rate.py`, seed 5개 모두 같음).
+
+| 학습률 a | 측정 | 이론 ln 0.9 ÷ ln(1 − a) | 25fps에서 |
+|---|---|---|---|
+| 0.001 | 110프레임 | 105.3 | 4.4초 |
+| **0.005 (기본)** | **21프레임** | **21.0** | **0.84초** |
+| 0.01 | 10프레임 | 10.5 | 0.4초 |
+| 0.05 | 2프레임 | 2.1 | 0.08초 |
+| 0.3 | 1프레임 | 0.3 | 0.04초 |
+
+같은 수가 실제 영상에서도 나온다. 조명을 0.5배로 바꾼 뒤 MOG2가 회복한 시간이 a = 0.005에서 21프레임, 0.001에서 113프레임이었다([report.md 3절](report.md#3-배경-모델링의-한계)). 조명 변화는 "화면 전체가 한꺼번에 멈춘 새 물체"와 같기 때문이다. 학습률을 올리면 조명에는 빨리 적응하지만 멈춘 사람도 빨리 지우고, 내리면 그 반대다. 둘을 한 숫자로 동시에 만족시킬 수 없다는 것이 [얼마나 잘 되나](#얼마나-잘-되나)의 "조명 변화 100%, 정지 80% 실패"로 나타났다.
+
+**과제 명세상 써도 되나: 된다.** 명세([docs/A3-2.pdf](docs/A3-2.pdf))의 해당 문장과 이 저장소를 맞춰 보면 다음과 같다.
+
+| 명세 | 이 저장소 | 판단 |
+|---|---|---|
+| 할 일 2. 배경 차분: "createBackgroundSubtractorMOG2 를 사용하거나, absdiff 로 직접 차영상을 구현한다." | MOG2를 기본으로 쓰고 absdiff도 직접 구현(`--bg absdiff`) | 명세가 직접 지정한 함수. 둘 다 했다 |
+| 할 일 2. "배경 모델의 학습률(learning rate)을 최소 3가지 값으로 조절하여 효과를 관찰한다." | MOG2·absdiff 각각 0, 0.001, 0.005, 0.05, 0.3 | 명세가 학습률 조절을 요구한다. 즉 이 "학습"은 명세가 의도한 것이다 |
+| 제약 사항 "YOLO, SSD, R-CNN 등 딥러닝 객체 탐지 모델 사용 금지" | MOG2는 신경망도, 미리 훈련한 가중치도 없는 픽셀별 통계 | 해당 없음 |
+| 제약 사항 "OpenCV의 dnn 모듈 사용 금지" | MOG2는 OpenCV `video` 모듈의 함수. `cv2.dnn`은 코드 어디에도 없다 | 해당 없음 |
+| 제약 사항 "MediaPipe 등 고수준 AI 라이브러리 사용 금지" | OpenCV·NumPy·Matplotlib만 쓴다 | 해당 없음 |
+| 개발 환경 "SIFT 사용 시 opencv-contrib-python 필요" | `opencv-python` 5.1.0에 `cv2.SIFT_create`가 들어 있다(특허 만료로 OpenCV 4.4.0부터 기본 패키지에 포함) | contrib 없이 SIFT 비교를 돌렸다 |
+
 #### 2. 열림·닫힘 (3×3, 7×7)
 
 - **목적**: 배경 차분 마스크에는 카메라 잡음, 압축 잡음으로 생긴 흰 점이 흩어져 있고, 사람 몸은 옷 색이 바닥과 비슷한 곳에서 끊겨 있다. 점은 지우고 끊긴 몸은 이어 "사람 하나 = 흰 덩어리 하나"에 가깝게 만든다.
@@ -420,6 +464,22 @@ sudo apt-get update && sudo apt-get install -y git curl ca-certificates fontconf
 curl -LsSf https://astral.sh/uv/install.sh | sh && source ~/.local/bin/env && uv sync --locked
 ```
 
+**OrbStack으로 자동 시연 (Mac)**: [OrbStack](https://orbstack.dev/download)을 설치하고 앱을 한 번 실행해 두면, 이 폴더에서 아래 한 줄로 Ubuntu 24.04 LTS 머신 `codyssey`를 만들고(처음 한 번), 이 저장소를 머신 안 `~/codyssey/` 아래로 복사해 위의 설치와 시연을 차례로 한다. Mac 쪽 파일은 바꾸지 않고, 끝나면 머신 안 결과 폴더를 Finder로 연다(`~/OrbStack/codyssey/home/<사용자>/codyssey/codyssey_A3-2`). 설치를 뺀 시연 시간은 이 저장소를 만든 Mac에서 약 1분이었다(데이터 받기 약 2.5분은 별도). `--full`은 나머지 실험까지 전체를 다시 만든다.
+
+```bash
+bash scripts/orbstack_demo.sh
+```
+
+시연 단계 ([scripts/orbstack_demo.sh](scripts/orbstack_demo.sh)):
+
+1. CAVIAR 영상과 정답, 등록 이미지 받기 (약 230MB)
+2. 특징점 시연 영상 만들기
+3. 핵심 테스트 44개
+4. 두 사람이 만나 헤어지는 영상 추적 (박스·ID·궤적 영상 → outputs/demo/tracking.mp4)
+5. 등록한 물체 찾기, ORB (TARGET DETECTED 영상 → outputs/demo/target_orb.mp4)
+6. 같은 영상을 SIFT로 (비교용 → outputs/demo/target_sift.mp4)
+7. MOG2 학습률과 멈춘 물체
+
 데이터 받기 (CAVIAR 영상 19개와 정답 XML, 약 230MB → `data/caviar/`, git 제외):
 
 ```bash
@@ -477,6 +537,7 @@ uv run python src/main.py --source data/target/target_demo.mp4 --target data/tar
 | 특징점 매칭 실험 | `uv run python experiments/exp_feature_matching.py` | [logs/exp_feature_matching.log](logs/exp_feature_matching.log), `figures/feature_*.png` |
 | 추적 성능 측정 | `uv run python experiments/exp_tracking.py` | [logs/exp_tracking.log](logs/exp_tracking.log), [results/tracking_records.csv](results/tracking_records.csv) |
 | 앱 동작 확인 | `uv run python experiments/exp_app_demo.py` | [logs/exp_app_demo.log](logs/exp_app_demo.log), [logs/intrusion_demo.csv](logs/intrusion_demo.csv) |
+| MOG2 학습률과 멈춘 물체 | `uv run python experiments/exp_mog2_learning_rate.py` | [logs/exp_mog2_learning_rate.log](logs/exp_mog2_learning_rate.log) |
 | 구조와 동작 원리 그림 | `uv run python experiments/exp_architecture.py` | [logs/exp_architecture.log](logs/exp_architecture.log), `figures/arch_*.png` |
 | 실제 라이브러리와 비교 | `uv run --with scipy --with filterpy python experiments/exp_framework_compare.py` | [logs/exp_framework_compare.log](logs/exp_framework_compare.log) |
 | 단계 안의 계산 그림 (어떻게 동작하나의 `mech_*`) | `uv run python experiments/exp_mechanics.py` | [logs/exp_mechanics.log](logs/exp_mechanics.log), `figures/mech_*.png`, `figures/overview_tracking.png` |

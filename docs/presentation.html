@@ -264,6 +264,34 @@ body.overview #notes, body.overview #help { display: none; }
   </ul></div>
 </section>
 
+<!-- 5-1. MOG2는 어떤 모델인가 -->
+<section class="slide" data-title="A1+. MOG2는 어떤 모델인가">
+  <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 · 보충</div>
+  <h2>MOG2는 신경망이 아니라 픽셀별 통계, "학습" = 이동 평균 갱신</h2>
+  <div class="cols c2" style="flex:none">
+    <div class="box">
+      <h3>기억하는 것</h3>
+      <p class="small" style="margin:0">픽셀마다 가우시안 최대 5개 × (무게, 평균 색 3, 분산) = 384×288에서 <b>2,764,800개 숫자</b>. 빈 상태에서 시작해 영상이 끝나면 버림. 사람 모양은 모름.</p>
+      <h3 style="margin-top:12px">매 프레임 (학습률 a)</h3>
+      <p class="small" style="margin:0">w ← w + a(o − w) − 0.05a<br>μ ← μ + (a/w)(x − μ)<br>예: 132, 분산 20에 134가 오면 → <b>132.010</b>, 분산 <b>19.920</b></p>
+    </div>
+    <table class="xs">
+      <tr><th>학습률 a</th><th class="num">멈춘 물체가 배경이 되기까지</th><th class="num">ln0.9 / ln(1−a)</th></tr>
+      <tr><td>0.001</td><td class="num">110프레임 (4.4초)</td><td class="num">105.3</td></tr>
+      <tr class="em"><td>0.005 (기본)</td><td class="num">21프레임 (0.84초)</td><td class="num">21.0</td></tr>
+      <tr><td>0.01</td><td class="num">10프레임</td><td class="num">10.5</td></tr>
+      <tr><td>0.05</td><td class="num">2프레임</td><td class="num">2.1</td></tr>
+      <tr><td>0.3</td><td class="num">1프레임</td><td class="num">0.3</td></tr>
+    </table>
+  </div>
+  <div class="box blue" style="margin-top:12px"><p class="small" style="margin:0"><b>명세 확인</b>: "createBackgroundSubtractorMOG2 를 사용하거나, absdiff 로 직접 차영상을 구현" + "학습률을 최소 3가지 값으로 조절" → 명세가 지정한 함수. 금지 목록(딥러닝 탐지 모델, <code>cv2.dnn</code>, MediaPipe)에 해당하지 않음.</p></div>
+  <div class="speaker"><ul>
+    <li>MOG2 = Mixture of Gaussians의 OpenCV 두 번째 구현(Zivkovic 2004·2006). 훈련된 가중치 파일이 없습니다.</li>
+    <li>배경도 바뀌기 때문에(조명, 놓고 간 가방) 매 프레임 통계를 고쳐야 하고, 그 속도가 학습률입니다. 딥러닝의 경사 하강법 훈련과는 다릅니다.</li>
+    <li>옛 배경 가우시안 무게가 (1 − a)ⁿ로 줄어 0.9 아래가 되면 멈춘 물체도 배경. 조명 ×0.5 회복 21프레임(0.005), 113프레임(0.001)과 같은 수입니다.</li>
+  </ul></div>
+</section>
+
 <!-- 6. A2 열림·닫힘 -->
 <section class="slide" data-title="A2. 열림·닫힘">
   <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 ②</div>
