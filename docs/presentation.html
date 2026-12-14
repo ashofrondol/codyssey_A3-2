@@ -292,6 +292,58 @@ body.overview #notes, body.overview #help { display: none; }
   </ul></div>
 </section>
 
+<!-- 5-2. MOG2가 프레임마다 하는 일 -->
+<section class="slide" data-title="A1++. MOG2가 프레임마다 하는 일">
+  <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 · 보충</div>
+  <h2>MOG2가 픽셀 하나에서 프레임마다 하는 네 단계</h2>
+  <div class="cols c2" style="flex:none">
+    <table class="xs">
+      <tr><th>단계</th><th>하는 일</th></tr>
+      <tr><td>㉮ 어디까지 배경</td><td>무게 큰 순으로 더해 <b>90%</b>를 넘기 전까지의 가우시안 = 배경</td></tr>
+      <tr><td>㉯ 전경인가</td><td>배경 가우시안과 (x − μ)² &lt; <b>16</b> × 분산(4σ 안)이면 배경, 아니면 전경</td></tr>
+      <tr><td>㉰ 고치기</td><td>모든 무게 × (1 − a) − 0.05a. (x − μ)² &lt; <b>9</b> × 분산(3σ 안)인 첫 가우시안만 무게 + a, 평균·분산을 x 쪽으로 a/w만큼</td></tr>
+      <tr><td>㉱ 새로 만들기</td><td>맞은 것이 없으면 무게 a, 평균 x, 분산 15. 5개가 차면 가장 가벼운 것을 버림</td></tr>
+    </table>
+    <table class="xs">
+      <tr><th class="num">프레임</th><th class="num">x</th><th>판정</th><th>가우시안 [무게, 평균, 분산]</th></tr>
+      <tr><td class="num">314</td><td class="num">150</td><td>배경</td><td>[1.000, 154.3, 11.8]</td></tr>
+      <tr class="em"><td class="num">315</td><td class="num">139</td><td>전경</td><td>(139−154.3)² = 234 &gt; 16 × 11.8 = 189 → 새 [0.005, 139, 15]</td></tr>
+      <tr><td class="num">330</td><td class="num">12</td><td>전경</td><td>[0.942, 154.3, 12.0] [0.046, 20.8, 55.7] …</td></tr>
+      <tr><td class="num">347</td><td class="num">148</td><td>배경</td><td>[<b>0.887</b>, 154.2, 12.3] [0.092, 17.3, 46.4] …</td></tr>
+      <tr><td class="num">611</td><td class="num">152</td><td>배경</td><td>[1.000, 154.5, 10.0]</td></tr>
+    </table>
+  </div>
+  <div class="box blue" style="margin-top:14px"><p class="small" style="margin:0">이 네 단계를 NumPy로 다시 짜서 OpenCV MOG2와 같은 밝기 줄에 넣었더니 <b>3,812프레임 중 3,812프레임</b>에서 판정이 같았습니다(실제 영상, 멈춘 물체, 깜빡이는 픽셀, 무작위 밝기, 학습률 4가지). 오른쪽 표는 Walk1 바닥 픽셀 (172, 152), 학습률 0.005.</p></div>
+  <div class="speaker"><ul>
+    <li>가우시안 하나 = 평균(가장 흔한 밝기), 분산(흔들림), 무게(얼마나 자주 맞았나). 바닥만 보이면 가우시안 하나가 무게 1을 다 가집니다.</li>
+    <li>사람이 지나가는 동안 "검은 옷" 가우시안이 생기지만 무게 0.046이라 배경이 되지 못합니다. 바닥 평균은 300프레임 동안 155.5 → 154.3으로 1.2만 움직였습니다.</li>
+    <li>347프레임에는 바닥 무게가 0.887로 0.9보다 작아져 검은 옷 가우시안까지 배경이 됩니다. 이 상태가 28프레임(1.1초) 이어져, 그 사이 같은 색 옷이 지나가면 놓칩니다.</li>
+  </ul></div>
+</section>
+
+<!-- 5-3. 가우시안이 여러 개인 이유 -->
+<section class="slide" data-title="A1+++. 가우시안이 여러 개인 이유">
+  <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 · 보충</div>
+  <h2>배경이 두 밝기를 오가도 MOG2는 둘 다 배경으로 기억한다</h2>
+  <div class="cols c12">
+    <div>
+      <table class="xs">
+        <tr><th>깜빡이는 픽셀 (100 ↔ 160)</th><th class="num">프레임 200~599 전경</th></tr>
+        <tr><td>absdiff (배경 밝기 하나)</td><td class="num"><b>366 / 400 (92%)</b></td></tr>
+        <tr class="em"><td>MOG2 (가우시안 최대 5개)</td><td class="num"><b>0 / 400 (0%)</b></td></tr>
+      </table>
+      <p class="small" style="margin-top:10px">absdiff의 배경은 두 값의 중간 <b>129</b>에 머물러 100도 160도 25 넘게 다릅니다. MOG2는 가우시안 두 개(무게 0.518, 0.482)를 만들고, 둘을 더해야 90%를 넘으므로 <b>둘 다 배경</b>입니다.</p>
+      <p class="small">모니터, 나뭇잎, 물결처럼 늘 오가는 픽셀 때문에 Stauffer &amp; Grimson(1999)이 "혼합"을 썼습니다.</p>
+      <p class="small">멈춘 물체(③)는 22프레임 동안 전경, 그 뒤 바닥 무게가 0.9 아래로 내려가 배경이 됩니다.</p>
+    </div>
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/mog2_mechanics.png" alt="MOG2가 픽셀 하나에서 하는 일: 실제 픽셀, 깜빡이는 픽셀, 멈춘 물체"></figure></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>그림의 세로 막대가 프레임마다의 가우시안입니다. 파랑은 배경으로 본 가우시안, 주황은 아직 배경이 아닌 가우시안, 빨간 점이 전경 판정입니다.</li>
+    <li>①에서 사람이 떠난 뒤 바닥 아래에 파란 막대가 잠깐 생기는 것이 "검은 옷 가우시안도 배경" 구간입니다.</li>
+  </ul></div>
+</section>
+
 <!-- 6. A2 열림·닫힘 -->
 <section class="slide" data-title="A2. 열림·닫힘">
   <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 ②</div>
@@ -697,6 +749,27 @@ body.overview #notes, body.overview #help { display: none; }
   </ul></div>
 </section>
 
+<!-- 계보 0. 배경 차분 -->
+<section class="slide" data-title="배경 차분 계보">
+  <div class="kicker">계보</div>
+  <h2>배경 차분: "평소 모습"을 기억하는 방법이 점점 똑똑해졌다</h2>
+  <table class="xs">
+    <tr><th>해</th><th>방법</th><th>앞 방법의 문제 → 바꾼 것</th><th>이 과제에서</th></tr>
+    <tr><td>1990년대</td><td>이동 평균 배경</td><td>직전 프레임과 빼면 멈춘 순간 사라짐 → 배경 B를 따로 두고 천천히 따라감</td><td>absdiff (a 0.005, 문턱 25)</td></tr>
+    <tr><td>1997</td><td>가우시안 하나 (Pfinder)</td><td>모든 픽셀에 같은 문턱 → 픽셀마다 평균·분산</td><td>MOG2의 분산 4~75</td></tr>
+    <tr class="em"><td>1999</td><td>MOG (Stauffer &amp; Grimson)</td><td>두 밝기를 오가는 배경 → 가우시안 3~5개, 무게 합 T까지 배경</td><td>깜빡이는 픽셀 absdiff 92% / MOG2 0%</td></tr>
+    <tr><td>2001</td><td>MOG 개선 (KaewTraKulPong &amp; Bowden)</td><td>초반에 배경이 늦게 잡힘 → 처음엔 학습률 1/N</td><td>처음 30프레임 1/(i+1)</td></tr>
+    <tr class="em"><td>2004·06</td><td>MOG2 (Zivkovic)</td><td>K를 모든 픽셀에 고정 → 감점 0.05a로 안 쓰는 가우시안 자동 삭제</td><td>앱 기본</td></tr>
+    <tr><td>2011</td><td>ViBe · 강건 PCA</td><td>학습률 하나로 기억 시간 고정 → 무작위 표본 교체 / 배경 = 낮은 계수 행렬</td><td>쓰지 않음</td></tr>
+    <tr><td>2012~15</td><td>CDnet · SuBSENSE</td><td>공통 시험대 없음 → 조명·정지 등 범주별 채점 / 픽셀별 문턱·학습률 자동 조절</td><td>이 과제의 실패 조건 = CDnet 범주</td></tr>
+    <tr><td>2016~</td><td>학습된 검출기 (배경 안 씀)</td><td>카메라 이동, 붙은 두 사람 → 사람 모양을 바로 찾음</td><td>겹침 6.4%가 이유 (명세상 금지)</td></tr>
+  </table>
+  <div class="speaker"><ul>
+    <li>MOG2는 1997~2006년에 "픽셀마다 통계, 여러 모습 기억, 필요한 만큼만"까지 온 방법입니다.</li>
+    <li>조명 변화 직후 21프레임 공백과 0.84초 뒤 멈춘 사람이 사라지는 것이 이 갈래가 남긴 숙제이고, SuBSENSE는 규칙을 똑똑하게, 검출기는 배경 자체를 버려서 다뤘습니다.</li>
+  </ul></div>
+</section>
+
 <!-- 24. MOT 계보 -->
 <section class="slide" data-title="추적 계보">
   <div class="kicker">계보</div>
@@ -709,6 +782,25 @@ body.overview #notes, body.overview #help { display: none; }
   <div class="speaker"><ul>
     <li>ByteTrack 논문 표 2입니다. 검출기가 같으면 연결 방법 차이는 몇 점입니다. 반면 SORT 논문에서 검출기만 바꾸면 MOTA가 15.1 → 34.0이었습니다.</li>
     <li>이 과제는 MOTA·IDF1을 계산하지 않았고 영상과 ID Switch 세는 법도 달라 직접 비교하면 안 됩니다. "연구가 어디로 갔나"만 보여 줍니다.</li>
+  </ul></div>
+</section>
+
+<!-- 계보 1+. 딥러닝 이전 추적 -->
+<section class="slide" data-title="추적 계보 ②: 딥러닝 이전">
+  <div class="kicker">계보</div>
+  <h2>이 과제의 구조는 2000년 전후 감시 카메라 시스템의 모습</h2>
+  <table class="xs">
+    <tr><th>시기</th><th>갈래</th><th>대표 방법</th><th>이 과제와의 연결</th></tr>
+    <tr><td>1955~83</td><td>레이더 추적</td><td>헝가리안(1955), 칼만(1960), MHT(1979), JPDA(1983)</td><td>보너스 1·4. MHT처럼 짝을 미루지 않아 겹친 순간의 실수를 못 되돌림</td></tr>
+    <tr><td>1981~2009</td><td>물체 하나 따라가기</td><td>KLT(1981), 입자 필터(1998), Mean-shift(2000), MIL(2009)</td><td>Mean-shift의 색 히스토그램 + Bhattacharyya = 이 과제의 색 규칙</td></tr>
+    <tr class="em"><td>1997~2004</td><td>감시 카메라 시스템</td><td>Pfinder, W4, VSAM, CAVIAR 데이터</td><td>배경 차분 → 덩어리 → 짝짓기, <b>이 과제 그대로</b></td></tr>
+    <tr><td>2001~10</td><td>검출 기반</td><td>Viola–Jones(2001), HOG + SVM(2005), DPM(2010), 네트워크 흐름(2008)</td><td>"덩어리" 대신 "사람". HOG는 학습하지만 신경망 아님</td></tr>
+    <tr class="em"><td>2007~15</td><td>딥러닝 없는 재식별</td><td>VIPeR(2007), ELF(2008), SDALF(2010), LOMO(2015)</td><td>SDALF의 "여러 프레임 외형 모으기" = 이 저장소의 색 기억 + 실종자 명단, IDSW 26 → 19</td></tr>
+    <tr><td>2016~</td><td>학습된 검출 + 연결</td><td>SORT, DeepSORT, ByteTrack, OC-SORT, MOTR</td><td>앞 슬라이드 "추적 계보"</td></tr>
+  </table>
+  <div class="speaker"><ul>
+    <li>여러 점을 어느 물체와 이을까는 영상보다 레이더에서 먼저 나온 문제입니다. 헝가리안과 칼만이 그 시대 도구입니다.</li>
+    <li>CAVIAR도 이런 감시 시스템을 연구하려고 2003~2004년에 찍은 데이터입니다. 합쳐짐·갈라짐 규칙(넓이 2배 제한)을 넣으면 IDSW가 26 → 37로 오히려 늘었습니다.</li>
   </ul></div>
 </section>
 
@@ -732,6 +824,25 @@ body.overview #notes, body.overview #help { display: none; }
   <div class="speaker"><ul>
     <li>HPatches는 평평한 장면을 조명·시점을 바꿔 찍은 사진 묶음입니다. 이 과제의 "등록 이미지를 장면에서 찾아 사각형 그리기"와 같은 일입니다.</li>
     <li>학습 방법의 이점은 느슨한 기준과, 매칭기까지 학습한 SuperGlue·LoFTR에서 크게 보입니다.</li>
+  </ul></div>
+</section>
+
+<!-- 계보 2+. 특징점 부품별 -->
+<section class="slide" data-title="특징점 계보 ②: 부품별 흐름">
+  <div class="kicker">계보</div>
+  <h2>네 부품이 따로 발전했고, ORB는 "빠르게"의 끝</h2>
+  <table class="xs">
+    <tr><th>부품</th><th>흐름 (앞 방법의 문제 → 바꾼 것)</th><th>이 과제</th></tr>
+    <tr><td>점 찾기</td><td>Moravec(1980) 네 방향 → Harris(1988) 모든 방향 → 스케일 공간(1998) 크기 자동 → DoG(2004) → FAST(2006) 비교만으로 빠르게</td><td>ORB = FAST + Harris 점수, 8단 피라미드</td></tr>
+    <tr><td>점 설명</td><td>SIFT(2004) 기울기 128개 → SURF(2006) 근사로 빠르게 → BRIEF(2010) 0/1 비트 → <b>ORB(2011) 방향 추가</b> → AKAZE(2013), RootSIFT(2012)</td><td>ORB 256비트(해밍), SIFT 128개(L2)</td></tr>
+    <tr><td>짝짓기</td><td>가장 가까운 것 → 비율 검사(2004) → FLANN(2009) 근사 탐색</td><td>비율 0.75, BFMatcher</td></tr>
+    <tr><td>거르기</td><td>RANSAC(1981) → MLESAC·LO-RANSAC·PROSAC(2000~05) → USAC·MAGSAC(2013·19)</td><td>RANSAC 5px. <code>cv2.USAC_MAGSAC</code>로 바꿔 볼 수 있음</td></tr>
+    <tr><td>응용</td><td>Video Google(2003, SIFT + TF-IDF) · Photo Tourism(2006) · AutoStitch(2007) · ORB-SLAM(2015)</td><td>AutoStitch와 같은 호모그래피 계산</td></tr>
+    <tr><td>학습 이후</td><td>LIFT(2016) → SuperPoint(2017) → SuperGlue(2019) → LoFTR(2021) → LightGlue(2023) → 조밀 매칭 DKM·RoMa</td><td>RANSAC만 지금도 거의 그대로</td></tr>
+  </table>
+  <div class="speaker"><ul>
+    <li>Video Google은 SIFT 기술자를 "시각 단어"로 묶어 TF-IDF로 장면을 검색했습니다. 자연어 처리 과제의 BoW와 같은 수식입니다.</li>
+    <li>SuperPoint 논문도 마지막 호모그래피는 OpenCV findHomography + RANSAC으로 구했습니다.</li>
   </ul></div>
 </section>
 

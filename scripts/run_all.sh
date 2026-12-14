@@ -16,5 +16,6 @@ uv run python experiments/exp_app_demo.py           # 앱 동작(키, 침입 구
 uv run python experiments/exp_architecture.py       # 구조와 동작 원리 그림 (실제 프레임의 중간값)
 uv run python experiments/exp_mechanics.py          # 단계 안의 계산 그림 (픽셀 하나, 모폴로지, 할당, 칼만, FAST, RANSAC)
 uv run python experiments/exp_mog2_learning_rate.py  # MOG2 학습률과 멈춘 물체가 배경이 되는 시간
+uv run python experiments/exp_mog2_mechanics.py      # MOG2를 NumPy로 다시 짜 OpenCV와 대조, 픽셀 하나 따라가기
 uv run --with scipy --with filterpy python experiments/exp_framework_compare.py   # 실제 라이브러리와 비교 (임시 설치)
 uv run python experiments/exp_lineage.py           # 계보 그림 2장 (데이터 안 씀)
