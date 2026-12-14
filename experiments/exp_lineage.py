@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from plotting import save, setup_korean  # noqa: E402
+from plotting import pick_fonts, save, setup_korean  # noqa: E402
 
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
@@ -225,7 +225,7 @@ def draw(spec) -> None:
 def main() -> None:
     setup_korean()
     # AppleGothic에는 굵은 글꼴이 없어 Apple SD Gothic Neo를 먼저 쓴다
-    plt.rcParams["font.family"] = ["Apple SD Gothic Neo", "AppleGothic", "DejaVu Sans"]
+    plt.rcParams["font.family"] = pick_fonts("Apple SD Gothic Neo", "AppleGothic", "NanumGothic")
     p("계보 그림 (연도와 이름은 README '계보' 절의 원문 확인 결과를 옮긴 것)")
     draw(MOT)
     draw(FEAT)

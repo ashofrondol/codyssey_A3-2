@@ -347,6 +347,10 @@ P' = 36, R = 4  →  K = 36 / 40 = 0.9   (예측이 엉성 → 감지 쪽으로)
 
 코드: `src/feature_match.py`, 실험: `experiments/exp_feature_matching.py`
 
+이 과제의 앱은 **ORB를 쓴다**(`src/config.py`의 `FeatureConfig.method = "orb"`). SIFT는 `--feature sift`로 바꿀 수 있게 넣어 두고 ORB와 비교하는 실험에만 썼다. 아래 표의 숫자도 따로 적지 않았으면 ORB다.
+
+ORB와 SIFT는 **둘 다 손으로 설계한 특징 추출기(hand-crafted feature extractor)**다. 어떤 점을 고르고 주변을 어떤 숫자로 바꿀지를 사람이 수식과 상수(SIFT의 σ 1.6, 4×4칸 × 8방향 등)로 정했고, 데이터로 배운 값이 없다. SIFT의 네 단계와 ORB와의 비교는 [README의 ORB와 SIFT 설명](README.md#orb와-sift는-둘-다-손으로-설계한-특징-추출기다)에 있다.
+
 | 단계 | 하는 일 | 숫자 예시 |
 |---|---|---|
 | 특징점 찾기 | 모서리처럼 주변과 확 다른 점을 찾는다 | box.png에서 ORB 865개, SIFT 604개 |

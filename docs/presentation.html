@@ -382,7 +382,8 @@ body.overview #notes, body.overview #help { display: none; }
 <section class="slide" data-title="C. 특징점 매칭 한 바퀴">
   <div class="kicker"><span class="tag">C</span>등록한 물체 다시 찾기</div>
   <h2>특징점 865개 → 비율 검사 42쌍 → inlier 40 → 찾음</h2>
-  <div class="imgwrap" style="flex:none; height:300px"><figure style="width:100%; height:300px"><img style="height:300px" src="../figures/arch_feature_steps.png" alt="box.png와 box_in_scene.png 특징점 매칭 단계"></figure></div>
+  <p class="small" style="margin:0 0 8px"><b>앱이 쓰는 방법은 ORB</b>(기본값 <code>method="orb"</code>). SIFT는 <code>--feature sift</code>로 바꿔 비교 실험에만 썼습니다. 8~11단계 그림과 숫자는 모두 ORB입니다.</p>
+  <div class="imgwrap" style="flex:none; height:270px"><figure style="width:100%; height:270px"><img style="height:270px" src="../figures/arch_feature_steps.png" alt="box.png와 box_in_scene.png 특징점 매칭 단계"></figure></div>
   <div class="flow" style="margin-top:14px">
     <div class="step"><div class="n" style="color:var(--blue)">8</div><b>FAST</b><div class="xs muted">모서리 점 찾기</div></div><div class="arrow">→</div>
     <div class="step"><div class="n" style="color:var(--blue)">9</div><b>BRIEF</b><div class="xs muted">256비트 지문, 해밍 거리</div></div><div class="arrow">→</div>
@@ -391,6 +392,7 @@ body.overview #notes, body.overview #help { display: none; }
   </div>
   <div class="speaker"><ul>
     <li>등록 이미지 box.png(324×223)를 실제 사진 box_in_scene.png(512×384)에서 찾는 한 바퀴입니다. ORB 기본값입니다.</li>
+    <li>ORB를 기본으로 고른 이유는 속도입니다. 640×480에서 ORB 96.4fps, SIFT 19.9fps. 시연 영상의 정면·평면 회전·가림 검출률은 둘 다 100%로 같았고, SIFT는 3D 회전(70% → 80%)에서만 조금 나았습니다.</li>
     <li>매칭률 = inlier 40 ÷ 등록 특징점 865 = 4.6%. 낮아 보이지만 15개 기준을 넉넉히 넘습니다.</li>
   </ul></div>
 </section>
@@ -469,6 +471,37 @@ body.overview #notes, body.overview #help { display: none; }
     <li>평평한 물체는 어떤 각도에서 봐도 3×3 행렬 하나로 옮겨집니다. 모르는 수가 8개, 짝 하나가 식 2개라 4쌍이면 구합니다.</li>
     <li>틀린 짝이 섞인 H는 다른 짝들과 안 맞아 inlier가 적습니다. 진짜 4쌍이어도 가까이 붙은 점이면 부정확해, 여러 번 뽑아 가장 많이 맞는 것을 고르고 마지막에 inlier 전체로 다시 계산합니다.</li>
     <li>판정은 inlier 15개 이상 + 옮긴 사각형이 볼록. 시연 영상에서 물체 없는 70프레임 오탐 0이었습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 16-1. SIFT도 손 설계 -->
+<section class="slide" data-title="C+. ORB와 SIFT: 둘 다 손 설계">
+  <div class="kicker"><span class="tag">C</span>등록한 물체 다시 찾기 · 보충</div>
+  <h2>SIFT도 ORB도 사람이 규칙을 정한 특징 추출기</h2>
+  <p class="small" style="margin:0 0 10px">앱이 쓰는 것은 ORB, SIFT는 <code>--feature sift</code>로 비교만 했습니다. 둘 다 <b>어떤 점을 고르고 어떤 숫자로 요약할지 사람이 수식과 상수로 정했고</b>, 데이터로 배운 값이 없습니다.</p>
+  <div class="cols c2" style="flex:none">
+    <table class="xs">
+      <tr><th>SIFT 단계</th><th>사람이 정한 것</th><th>box.png 실제 값</th></tr>
+      <tr><td>① DoG로 점 찾기</td><td>σ 1.6, 옥타브당 3층, 사진 2배 확대</td><td>604개 (388개가 2배 층)</td></tr>
+      <tr><td>② 약한·테두리 점 버리기</td><td>대비 0.04, 테두리 비율 10</td><td>크기 1.8~33.4px</td></tr>
+      <tr><td>③ 방향</td><td>기울기 방향 36칸 히스토그램</td><td>평면 회전 0~180도 100%</td></tr>
+      <tr><td>④ 기술자</td><td>4×4칸 × 8방향 = 128개, 0.2 자르기</td><td>진짜 짝 거리 145.9 vs 무작위 534.2</td></tr>
+    </table>
+    <table class="xs">
+      <tr><th></th><th>ORB (앱)</th><th>SIFT (비교)</th></tr>
+      <tr><td>점 찾기</td><td>FAST 16칸</td><td>DoG 극값</td></tr>
+      <tr><td>기술자</td><td>0/1 256개</td><td>실수 128개</td></tr>
+      <tr><td>비교</td><td>해밍 거리</td><td>유클리드 거리</td></tr>
+      <tr><td>실제 사진 inlier</td><td class="num">40</td><td class="num">75</td></tr>
+      <tr><td>640×480 속도</td><td class="num">96.4fps</td><td class="num">19.9fps</td></tr>
+      <tr class="em"><td>3D 60도</td><td class="num">6.2개, 0%</td><td class="num">12.2개, 0%</td></tr>
+    </table>
+  </div>
+  <div class="box blue" style="margin-top:12px"><p class="small" style="margin:0">SIFT가 더 버티는 것은 <b>더 정교하게 설계해서</b>입니다. 설계에 없는 변화(원근 찌그러짐)에서는 둘 다 무너지고, 이것을 데이터로 배우는 것이 학습된 특징(SuperPoint 등)입니다.</p></div>
+  <div class="speaker"><ul>
+    <li>hand-crafted feature extractor란 특징을 뽑는 규칙을 사람이 정한 것입니다. SIFT의 σ 1.6, 0.04, 10, 36칸, 4×4×8, 0.2는 모두 Lowe가 실험으로 고른 상수입니다.</li>
+    <li>SIFT는 기울기 방향을 128개 숫자로 자세히 적어 ORB보다 inlier가 많고 점이 고르게 퍼지지만(좌우 47.2/52.8%), 5배 느려 앱 기본값은 ORB로 했습니다.</li>
+    <li>3D 60도에서 둘 다 0%라는 것이, 정교한 손 설계로도 설계에 없는 변화는 못 막는다는 증거입니다.</li>
   </ul></div>
 </section>
 

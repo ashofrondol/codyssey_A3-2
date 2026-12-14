@@ -120,6 +120,7 @@
 
 출처: [logs/exp_feature_matching.log](logs/exp_feature_matching.log), [results/feature_matching.csv](results/feature_matching.csv)
 
+- **방법**: 앱 기본값인 **ORB**(특징점 최대 1000개, 해밍 거리)로 명세 표를 채우고, 같은 장면을 **SIFT**(유클리드 거리)로도 재서 아래 "SIFT로 같은 측정"에 나란히 적었다. 비율 검사 0.75, RANSAC 5px, inlier 15개 기준은 둘 다 같다. 앱이 실제로 쓰는 것은 ORB이고, SIFT는 `--feature sift`로 바꿔야 쓰인다.
 - 등록 이미지: `box.png` (324×223). 장면: 물체를 0.8배로 변형해 640×480 배경에 붙이고 잡음(표준편차 3)을 더했다. 잡음 seed 5개의 평균.
 - **추출된 특징점 수** = 등록 이미지의 특징점 수, **매칭된 특징점 수** = 비율 검사(0.75)와 RANSAC을 모두 통과한 inlier 수, **매칭률** = 매칭 / 추출.
 - 성공 기준: inlier 15개 이상 + 찾은 사각형이 정상(볼록). 앱의 "TARGET DETECTED" 조건과 같다.
