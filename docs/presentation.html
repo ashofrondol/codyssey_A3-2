@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A3-2 영상 속 객체 추적과 특징점 매칭 발표</title>
+<style>
+:root {
+  --bg: #f4f3ef;
+  --paper: #ffffff;
+  --ink: #1f1e1b;
+  --muted: #6b6a64;
+  --line: #e3e1da;
+  --blue: #2f6fbd;
+  --blue-soft: #e8f0fa;
+  --orange: #b0650f;
+  --orange-soft: #fbf0e3;
+  --green: #187a5a;
+  --green-soft: #e4f3ec;
+  --red: #c0392b;
+  --red-soft: #fbe9e7;
+  --code-bg: #f6f5f1;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); }
+body {
+  font-family: "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+.nowrap1 td:first-child, .nowrap1 th:first-child, .nowrap2 td:nth-child(2), .nowrap2 th:nth-child(2) { white-space: nowrap; }
+#stage { position: fixed; inset: 0; display: grid; place-items: center; }
+#deck { position: relative; width: 1280px; height: 720px; transform-origin: center center; }
+.slide {
+  position: absolute; inset: 0;
+  background: var(--paper);
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.08);
+  padding: 54px 68px 60px;
+  display: none; flex-direction: column;
+  overflow: hidden;
+}
+.slide.active { display: flex; }
+.kicker { font-size: 15px; font-weight: 700; letter-spacing: .04em; color: var(--blue); margin-bottom: 10px; }
+.kicker .tag { display: inline-block; background: var(--blue-soft); padding: 3px 10px; border-radius: 999px; margin-right: 8px; }
+h1 { font-size: 46px; line-height: 1.2; margin: 0 0 14px; letter-spacing: -0.02em; }
+h2 { font-size: 34px; line-height: 1.25; margin: 0 0 22px; letter-spacing: -0.015em; }
+h3 { font-size: 21px; margin: 0 0 10px; }
+p, li { font-size: 20px; line-height: 1.55; }
+p { margin: 0 0 12px; }
+ul { margin: 0; padding-left: 24px; }
+li { margin-bottom: 6px; }
+.muted { color: var(--muted); }
+.small, .small li, .small p { font-size: 17px; }
+.xs, .xs li, .xs p, .xs td, .xs th { font-size: 15px !important; }
+b, strong { font-weight: 700; }
+.hl { background: linear-gradient(transparent 60%, #ffe39a 60%); }
+.cols { display: grid; gap: 30px; flex: 1; min-height: 0; }
+.c2 { grid-template-columns: 1fr 1fr; }
+.c21 { grid-template-columns: 1.25fr 1fr; }
+.c12 { grid-template-columns: 1fr 1.3fr; }
+.c3 { grid-template-columns: 1fr 1fr 1fr; }
+.box { border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; background: #fff; }
+.box.blue { background: var(--blue-soft); border-color: #cfe0f4; }
+.box.orange { background: var(--orange-soft); border-color: #f1dcc2; }
+.box.green { background: var(--green-soft); border-color: #c8e7d8; }
+.box.red { background: var(--red-soft); border-color: #f3cfca; }
+.box h3 { margin-bottom: 8px; }
+table { border-collapse: collapse; width: 100%; }
+th, td { font-size: 17px; padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; line-height: 1.4; }
+th { font-weight: 700; color: var(--muted); font-size: 15px; border-bottom: 2px solid var(--line); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.em td { background: #fff7e0; font-weight: 700; }
+.hat { position: relative; display: inline-block; line-height: 1; }
+.hat::before { content: "^"; position: absolute; left: 50%; transform: translateX(-50%); top: -0.12em; font-size: .7em; font-weight: 400; line-height: 1; }
+code { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: .86em; background: var(--code-bg); padding: 1px 6px; border-radius: 5px; }
+pre { font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 15.5px; line-height: 1.5; background: #1f2430; color: #e6e6e6; padding: 16px 18px; border-radius: 10px; margin: 0; overflow: hidden; white-space: pre; }
+pre .c { color: #8a93a6; }
+pre .k { color: #ffcb6b; }
+figure { margin: 0; display: flex; flex-direction: column; min-height: 0; }
+figure img { width: 100%; height: 100%; object-fit: contain; min-height: 0; border-radius: 8px; background: #fff; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 6px; }
+.imgwrap { flex: 1; min-height: 0; display: flex; }
+.big { font-size: 64px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.stat { display: flex; flex-direction: column; gap: 6px; }
+.stat .label { font-size: 16px; color: var(--muted); }
+.pill { display: inline-block; font-size: 14px; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue); }
+.pill.o { background: var(--orange-soft); color: var(--orange); }
+.pill.g { background: var(--green-soft); color: var(--green); }
+.pill.r { background: var(--red-soft); color: var(--red); }
+.flow { display: flex; align-items: stretch; gap: 10px; }
+.flow .step { flex: 1; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff; }
+.flow .step .n { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.flow .arrow { align-self: center; color: var(--muted); font-size: 22px; }
+.q { border-left: 4px solid var(--blue); padding: 6px 0 6px 16px; margin-bottom: 18px; font-size: 18px; color: var(--muted); line-height: 1.5; }
+.footer { position: absolute; left: 68px; right: 68px; bottom: 22px; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
+.title-slide { justify-content: center; background: linear-gradient(135deg, #ffffff 0%, #eef3fa 100%); }
+.title-slide h1 { font-size: 58px; }
+.grid6 { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1fr; gap: 14px; flex: 1; min-height: 0; }
+.grid6 figure { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: #fff; }
+.grid6 figcaption { margin-top: 4px; font-weight: 700; color: var(--ink); }
+
+/* 발표자 노트 */
+#notes {
+  position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+  width: min(1100px, 94vw); max-height: 36vh; overflow: auto;
+  background: rgba(31,30,27,.96); color: #f4f3ef; border-radius: 12px;
+  padding: 16px 22px; font-size: 17px; line-height: 1.6; display: none; z-index: 20;
+}
+#notes.show { display: block; }
+#notes h4 { margin: 0 0 6px; font-size: 14px; color: #ffcb6b; letter-spacing: .05em; }
+#notes ul { padding-left: 20px; }
+#notes li { font-size: 17px; margin-bottom: 4px; }
+.speaker { display: none; }
+
+/* 하단 컨트롤 */
+#hud { position: fixed; right: 18px; bottom: 14px; display: flex; gap: 8px; align-items: center; z-index: 10; font-size: 14px; color: var(--muted); }
+#hud button { border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; padding: 6px 12px; font-size: 14px; cursor: pointer; font-family: inherit; }
+#hud button:hover { background: var(--blue-soft); }
+#progress { position: fixed; left: 0; top: 0; height: 4px; background: var(--blue); transition: width .2s; z-index: 10; }
+#help { position: fixed; left: 18px; bottom: 16px; font-size: 13px; color: var(--muted); z-index: 10; }
+
+/* 전체 보기 */
+body.overview { overflow: auto; }
+body.overview #stage { position: static; display: block; padding: 24px; }
+body.overview #deck { width: auto; height: auto; transform: none !important; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 18px; }
+body.overview .slide { display: flex; position: relative; width: 1280px; height: 720px; transform: scale(.25); transform-origin: top left; margin-bottom: -540px; margin-right: -960px; cursor: pointer; }
+body.overview #notes, body.overview #help { display: none; }
+
+@media print {
+  @page { size: 1280px 720px; margin: 0; }
+  html, body { overflow: visible; background: #fff; }
+  #stage { position: static; display: block; }
+  #deck { transform: none !important; width: 1280px; height: auto; }
+  .slide { display: flex !important; position: relative; page-break-after: always; box-shadow: none; border-radius: 0; height: 720px; }
+  #hud, #progress, #help, #notes { display: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="progress"></div>
+<div id="stage"><div id="deck">
+
+<!-- 1. 표지 -->
+<section class="slide title-slide" data-title="표지">
+  <div class="kicker"><span class="tag">A3-2</span>AI/SW 심화 · 컴퓨터 비전</div>
+  <h1 style="font-size:50px">영상 속 움직이는 사람에게 번호를 붙여<br>따라가고, 등록한 물체를 다시 찾기</h1>
+  <p class="muted" style="font-size:21px">딥러닝 없이 OpenCV·NumPy와 사람이 정한 규칙만으로 만들고, 그 규칙이 어디서 무너지는지 30개 장면에서 숫자로 쟀습니다</p>
+  <div class="imgwrap" style="flex:none; height:190px; margin-top:6px"><figure style="width:100%; height:190px"><img style="height:190px" src="../figures/overview_tracking.png" alt="입력 프레임, 전경 마스크, 박스·ID·궤적, TARGET DETECTED"></figure></div>
+  <div style="display:flex; gap:56px; margin-top:22px">
+    <div class="stat"><span class="big" style="font-size:52px">90.3%</span><span class="label">혼자 걷는 사람의 ID 유지율 (10개 장면)</span></div>
+    <div class="stat"><span class="big" style="font-size:52px">90%</span><span class="label">두 사람이 겹치는 장면의 실패율</span></div>
+    <div class="stat"><span class="big" style="font-size:52px">395fps</span><span class="label">384×288, 화면 출력 제외 처리 속도</span></div>
+  </div>
+  <p class="muted small" style="margin-top:22px">github.com/ashofrondol/codyssey_A3-2 · 키보드 ← → 이동 · N 발표자 노트 · O 전체 보기</p>
+  <div class="speaker"><ul>
+    <li>천장 카메라 영상에서 움직이는 사람을 찾아 번호(ID)를 붙여 따라가고, 사진 한 장으로 등록한 물체가 나타나면 TARGET DETECTED를 띄우는 프로그램입니다.</li>
+    <li>위 그림은 실제 한 프레임입니다: 입력 → 움직이는 곳 → 박스·ID·궤적 → 물체 찾기. 세 번째 그림에서 ID 4 박스가 두 사람을 함께 감싸고 있는데, 이것이 가장 큰 약점입니다.</li>
+    <li>학습된 모델은 없습니다. 혼자 걷는 사람은 90% 넘게 잘 따라가지만, 겹치면 10개 장면 중 9개에서 실패했습니다. 오늘은 왜 그런지를 단계별로 보여 드리겠습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 2. 문제와 데이터 -->
+<section class="slide" data-title="문제와 데이터">
+  <div class="kicker">문제 정의</div>
+  <h2>CAVIAR 로비 영상, 정답이 있는 장면 30개</h2>
+  <div class="cols c2">
+    <div>
+      <table class="xs nowrap1">
+        <tr><th>조건</th><th class="num">장면</th><th>고르는 규칙 (정답 XML에서 자동)</th></tr>
+        <tr><td>단일 객체 이동</td><td class="num">10</td><td>다른 사람과 60px 넘게 떨어져 2초 이상 걷기</td></tr>
+        <tr><td>두 객체 겹침</td><td class="num">10</td><td>두 사람 정답 박스가 겹치는 구간 ±25프레임</td></tr>
+        <tr><td>객체 일시 정지</td><td class="num">5</td><td>1~10초 서 있다가 다시 걷기</td></tr>
+        <tr><td>조명 변화</td><td class="num">5</td><td>밝기를 갑자기 ×0.5 / ×1.6 (<b>합성</b>)</td></tr>
+      </table>
+      <p class="small" style="margin-top:14px">CAVIAR: 384×288, <b>25fps</b>(한 장 0.04초), 천장 고정 카메라. 사람은 약 20×40px, 프레임마다 <b>1~4px</b> 이동. 필수 대표 영상 <code>Meet_WalkSplit</code> 24.9초.</p>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px">
+      <div class="box blue">
+        <h3>ID Switch</h3>
+        <p class="small" style="margin:0">한 사람의 번호가 바뀐 횟수. <b>5프레임 이상</b> 이어진 번호끼리 바뀐 것만 셉니다.</p>
+      </div>
+      <div class="box">
+        <h3>추적 실패 · 실패율 · 유지율</h3>
+        <p class="small" style="margin:0">번호가 <b>10프레임 이상</b> 연속으로 없으면 실패 1회 (50% 넘게 가려진 프레임은 제외).<br>실패율 = 한 번이라도 실패한 장면 ÷ 장면 수.<br>유지율 = 가장 많이 붙은 번호로 잡힌 프레임 비율.</p>
+      </div>
+      <p class="xs muted" style="margin:0">명세 정의를 코드로 옮겨, 사람이 손으로 표시한 CAVIAR 정답과 비교해 셉니다 (<code>src/evaluate.py</code>).</p>
+    </div>
+  </div>
+  <div class="speaker"><ul>
+    <li>장면을 사람이 고르면 기준이 흔들려서, 정답 XML에서 규칙으로 자동으로 골랐습니다.</li>
+    <li>조명 변화는 CAVIAR에 없어서 밝기를 수학적으로 바꿔 합성했습니다. 실제 촬영이 아니라는 점은 한계입니다.</li>
+    <li>30개 장면을 눈으로 세면 사람마다 달라지므로, 명세 정의를 그대로 코드로 옮겨 정답과 비교해 셌고, 대표 장면 하나는 프레임별로 직접 보고 맞는지 확인했습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 3. 전체 흐름 -->
+<section class="slide" data-title="전체 흐름">
+  <div class="kicker">어떻게 동작하나</div>
+  <h2>CCTV를 보는 순서 그대로, 큰 단계 3개</h2>
+  <div class="flow">
+    <div class="step"><div class="n" style="color:var(--blue)">A</div><b>움직이는 것 찾기</b><div class="xs muted">1 배경 차분 → 2 열림·닫힘 → 3 윤곽선·중심점</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n" style="color:var(--blue)">B</div><b>번호 붙이기</b><div class="xs muted">4 거리 행렬 → 5 짝 정하기 → 6 ID 주고 지우기 → 7 칼만(선택)</div></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n" style="color:var(--blue)">C</div><b>등록한 물체 다시 찾기</b><div class="xs muted">8 FAST → 9 기술자 → 10 비율 검사 → 11 RANSAC</div></div>
+  </div>
+  <div class="imgwrap" style="flex:none; height:300px; margin-top:16px"><figure style="width:100%; height:300px"><img style="height:300px" src="../figures/arch_tracking_steps.png" alt="Meet_WalkSplit 111프레임의 단계별 실제 중간 결과"></figure></div>
+  <p class="xs muted" style="margin-top:8px"><code>Tracker</code>(tracker.py)는 영상·화면·키를 모릅니다. 감지 목록만 받아 "지난 프레임의 누구인가"만 정합니다. 조절 값은 <code>config.py</code> 29개가 전부입니다.</p>
+  <div class="speaker"><ul>
+    <li>학습된 모델이 없는 고정된 파이프라인입니다. A는 "평소와 다른 곳"을 찾을 뿐 그것이 사람인지는 모릅니다.</li>
+    <li>B는 A가 준 위치만 보고 번호를 붙입니다. C는 A·B와 따로 돌아가며 등록한 물체를 찾습니다.</li>
+    <li>그림은 Meet_WalkSplit 111프레임의 실제 중간값입니다. 지금부터 세부 단계 11개를 숫자로 따라가겠습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 4. A1 배경 차분 -->
+<section class="slide" data-title="A1. 배경 차분">
+  <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 ①</div>
+  <h2>평소 밝기를 기억하고, 벗어나면 흰색</h2>
+  <div class="cols c2" style="flex:none">
+    <div class="box">
+      <h3>absdiff (직접 구현)</h3>
+      <p class="small" style="margin:0">B ← 0.995 × B + <b>0.005</b> × 현재 (0.005 = 학습률)<br>|현재 − B| &gt; 25 이면 전경.<br>예: B 132.2, 검은 옷이 지나가 현재 24 → 차 <b>108.2</b> → 전경</p>
+    </div>
+    <div class="box blue">
+      <h3>MOG2 (앱 기본)</h3>
+      <p class="small" style="margin:0">픽셀마다 가우시안 최대 5개(평균·분산·무게).<br>(차)² &gt; 16 × 분산이면 전경. 분산 4~75 → 기준 밝기 차 <b>8~34.6</b>.<br>늘 흔들리는 픽셀은 스스로 덜 예민해집니다.</p>
+    </div>
+  </div>
+  <div class="imgwrap" style="flex:none; height:270px; margin-top:14px"><figure style="width:100%; height:270px"><img style="height:270px" src="../figures/mech_background_pixel.png" alt="픽셀 하나의 밝기와 배경 B, 전경 판정"></figure></div>
+  <div class="speaker"><ul>
+    <li>바닥 픽셀 (172, 152) 하나를 영상 전체에서 지켜본 그림입니다. 사람이 없는 548프레임 동안 밝기는 표준편차 4.82로 흔들리지만 B와의 차이는 최대 23.8이라 25를 넘지 않습니다.</li>
+    <li>155프레임에 검은 옷이 지나갈 때만 띠를 벗어납니다. 30프레임 이후 전경은 absdiff 40프레임, MOG2 45프레임, 겹치는 것이 39프레임입니다.</li>
+    <li>사람이 덮고 있는 동안 B도 내려갑니다. 학습률 0.005면 차이의 절반을 따라잡는 데 139프레임(5.5초)이라, 그보다 오래 서 있으면 배경이 됩니다.</li>
+  </ul></div>
+</section>
+
+<!-- 5. A1 학습률 -->
+<section class="slide" data-title="A1. 학습률">
+  <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 ①</div>
+  <h2>학습률 하나로 "느린 변화"와 "빠른 변화"를 가른다</h2>
+  <div class="cols c12">
+    <div>
+      <table class="small">
+        <tr><th>MOG2 학습률</th><th class="num">걷는 사람</th><th class="num">서 있는 사람</th><th class="num">조명 ×0.5 회복</th></tr>
+        <tr><td>0 (배경 고정)</td><td class="num">82.6%</td><td class="num">60.0%</td><td class="num">못 함</td></tr>
+        <tr><td>0.001</td><td class="num">82.9%</td><td class="num">66.7%</td><td class="num">113프레임</td></tr>
+        <tr class="em"><td>0.005 (기본)</td><td class="num">84.4%</td><td class="num">55.8%</td><td class="num">21프레임</td></tr>
+        <tr><td>0.05</td><td class="num">40.0%</td><td class="num">3.4%</td><td class="num">2프레임</td></tr>
+        <tr><td>0.3</td><td class="num">42.7%</td><td class="num">4.0%</td><td class="num">1프레임</td></tr>
+      </table>
+      <p class="small" style="margin-top:12px">absdiff는 0.005에서 걷는 사람 76.5%, 조명 회복 <b>326프레임</b> → 기본은 MOG2.</p>
+      <p class="small">0.05: 한 픽셀이 <b>3프레임</b>만 같은 색이어도 배경. 사람도 "빠른 변화"라 먹힙니다.</p>
+    </div>
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/background_lr_metrics.png" alt="학습률별 재현율과 오탐"></figure></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>학습률이 작으면 떠난 사람 자리가 "유령"으로 남고 조명 변화에서 회복하지 못합니다. 크면 조명에는 1~2프레임 만에 적응하지만 사람까지 배경에 먹힙니다.</li>
+    <li>MOG2 회복 21프레임은 계산과 맞습니다: 옛 분포의 무게 (1 − 0.005)ⁿ이 0.9 아래로 가는 n = 21.</li>
+    <li>배경 모델은 "변화가 얼마나 오래 가나"로만 가르므로, 천천히 걷는 사람과 서서히 바뀌는 조명을 구분할 기준이 없습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 6. A2 열림·닫힘 -->
+<section class="slide" data-title="A2. 열림·닫힘">
+  <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 ②</div>
+  <h2>열림으로 점을 지우고, 닫힘으로 몸을 잇는다</h2>
+  <div class="cols c3" style="flex:none">
+    <div class="box"><h3>열림 = 침식 → 팽창</h3><p class="small" style="margin:0"><code>0 1 0 0 1 1 1 1 0</code><br>→ <code>0 0 0 0 0 1 1 0 0</code><br>→ <code>0 0 0 0 1 1 1 1 0</code><br>외딴 점만 사라집니다</p></div>
+    <div class="box"><h3>닫힘 = 팽창 → 침식</h3><p class="small" style="margin:0"><code>1 1 0 1 1</code> → <code>1 1 1 1 1</code><br>작은 틈이 메워집니다</p></div>
+    <div class="box orange"><h3>순서가 중요</h3><p class="small" style="margin:0">닫힘만 하면 잡티끼리 붙어 오탐 <b>6.02</b>개/프레임 (기본 0.25)</p></div>
+  </div>
+  <div class="imgwrap" style="flex:none; height:230px; margin-top:14px"><figure style="width:100%; height:230px"><img style="height:230px" src="../figures/mech_morphology.png" alt="열림·닫힘 전후와 커널 모양"></figure></div>
+  <p class="xs muted" style="margin-top:6px">111프레임: 흰 덩어리 389개(358개가 넓이 10 미만) → 열림 3×3 뒤 25개 → 닫힘 7×7 뒤 17개. 확대한 사람 한 명: 17조각 → 1조각.</p>
+  <div class="speaker"><ul>
+    <li>침식은 커널 안이 모두 흰색이어야 흰색, 팽창은 하나라도 흰색이면 흰색입니다. 이 둘을 어떤 순서로 하느냐에 따라 열림과 닫힘이 됩니다.</li>
+    <li>커널은 사람 크기에 묶인 값입니다. 열림 7·닫힘 15로 키우면 걷는 사람 재현율이 53.0%로 떨어졌습니다.</li>
+    <li>반대로 두 사람이 7픽셀보다 가까이 붙으면 닫힘이 둘을 이어 버립니다. 겹침 문제는 여기서 시작됩니다.</li>
+  </ul></div>
+</section>
+
+<!-- 7. A3 윤곽선 -->
+<section class="slide" data-title="A3. 윤곽선·중심점">
+  <div class="kicker"><span class="tag">A</span>움직이는 것 찾기 ③</div>
+  <h2>흰 덩어리 하나 = 감지 하나 (박스, 무게중심, 넓이)</h2>
+  <div class="imgwrap" style="flex:none; height:330px"><figure style="width:100%; height:330px"><img style="height:330px" src="../figures/mech_contour.png" alt="윤곽선, 면적 필터, 박스, 무게중심"></figure></div>
+  <div class="cols c2" style="flex:none; margin-top:10px">
+    <p class="small" style="margin:0">윤곽선 17개 중 넓이 <b>40 미만 12개</b>를 버려 감지 5개. 면적 하한 10/40/120/300 → 재현율 89.5/<b>84.4</b>/68.9/45.3%.</p>
+    <p class="small" style="margin:0">중심 = m10 ÷ m00 = 218,965 ÷ 935.5 = <b>234.1</b>. 덩어리 안 <b>모든 점의 평균</b>이라 가장자리 몇 픽셀에 덜 흔들립니다.</p>
+  </div>
+  <div class="speaker"><ul>
+    <li>findContours가 덩어리 바깥선을 따라 돌며 점 목록을 만듭니다. 곧은 구간은 양 끝점만 남겨 이 사람은 79점입니다.</li>
+    <li>화면의 50%보다 큰 덩어리도 버립니다. 조명이 바뀌어 화면 전체가 흰색이 되는 경우입니다.</li>
+    <li>두 사람이 한 덩어리면 중심점은 두 사람 사이 한 점이 됩니다. 감지 박스 하나가 2명 이상을 품은 비율이 6.4%였고, 이 정보 손실은 뒤에서 되돌릴 수 없습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 8. B4·5 거리 행렬과 할당 -->
+<section class="slide" data-title="B4·5. 거리 행렬과 짝">
+  <div class="kicker"><span class="tag">B</span>번호 붙이기 ④ ⑤</div>
+  <h2>지난 트랙 × 이번 감지 거리표 → 40px 넘으면 막기 → 짝</h2>
+  <div class="imgwrap" style="flex:none; height:300px"><figure style="width:100%; height:300px"><img style="height:300px" src="../figures/mech_assign.png" alt="222프레임 거리 행렬, Greedy와 Hungarian"></figure></div>
+  <div class="cols c2" style="flex:none; margin-top:12px">
+    <div class="box"><p class="small" style="margin:0"><b>Greedy (기본)</b>: 가장 작은 칸부터. 0.4 → 1.8 → 9.4, d2를 뺏긴 T20은 24.4 → 합 <b>35.9</b></p></div>
+    <div class="box blue"><p class="small" style="margin:0"><b>Hungarian</b>: 합이 최소. T6→d1 16.8 + T20→d2 14.4 → 합 <b>33.4</b></p></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>25fps에서 사람은 프레임당 1~4픽셀 움직이니, 40px은 10배 넘는 여유입니다. 24칸 중 16칸이 막혀 트랙마다 남는 칸이 거의 하나뿐입니다.</li>
+    <li>그래서 두 방법이 다른 답을 낸 프레임은 Meet_WalkSplit 전체에서 2개뿐이었고, 그중 하나가 이 222프레임입니다. 나란히 걷는 두 사람이라 어느 쪽이 원래 주인인지는 거리만으로 알 수 없습니다.</li>
+    <li>같은 그림에서 4프레임 안 보이던 ID 2가 0.4px로 d0에 붙어, 보이던 ID 5의 짝을 가져갑니다. 한 감지를 두 ID가 다투는 것이 겹침에서 ID가 바뀌는 방식입니다.</li>
+  </ul></div>
+</section>
+
+<!-- 9. B5 Hungarian 막힌 칸 -->
+<section class="slide" data-title="B5. 막힌 칸 처리">
+  <div class="kicker"><span class="tag">B</span>번호 붙이기 ⑤</div>
+  <h2>Hungarian을 그냥 쓰면 "짝 수"부터 늘린다</h2>
+  <div class="cols c2">
+    <div>
+      <p class="small">막힌 칸을 큰 수(1e6)로 두고 풀면, Hungarian은 1e6을 피하려고 <b>막히지 않은 짝의 수를 먼저 최대로</b> 만듭니다.</p>
+      <table class="small">
+        <tr><th>비용 행렬</th><th>고른 짝</th><th class="num">합</th></tr>
+        <tr><td rowspan="2"><code>[[5, 30], [35, 막힘]]</code></td><td>처음 버전: 30 + 35</td><td class="num">65</td></tr>
+        <tr class="em"><td>"짝 없음" 칸 추가: 5 + 20 + 20</td><td class="num">45</td></tr>
+      </table>
+      <p class="small" style="margin-top:12px">트랙·감지마다 "짝 안 맺음 = 임계값의 절반(20)" 칸을 덧붙이면, 40보다 싼 짝만 이득입니다 (<code>hungarian_gated()</code>). ByteTrack이 쓰는 <code>lapjv(extend_cost=True)</code>와 같은 방식입니다.</p>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:14px">
+      <div class="box"><h3>30개 장면 겹침 IDSW</h3><p class="small" style="margin:0">Greedy <b>16</b> · Hungarian 처음 18 → 고친 뒤 <b>17</b></p></div>
+      <div class="box"><h3>직접 구현 vs scipy</h3><p class="small" style="margin:0">무작위 행렬 2,375개에서 총비용 <b>모두 같음</b>. 속도는 scipy가 약 45~200배 빠르지만, 7×6 이하라 한 프레임 40ms의 2% 미만.</p></div>
+      <div class="box orange"><p class="small" style="margin:0">수학적으로 더 나은 답이 더 나은 추적을 뜻하지 않았습니다.</p></div>
+    </div>
+  </div>
+  <div class="speaker"><ul>
+    <li>처음 버전의 Tracker가 이렇게 5px짜리 확실한 짝 대신 30 + 35 두 짝을 골랐습니다. tests/test_core.py에 이 경우를 검사로 넣었습니다.</li>
+    <li>SORT는 다 채운 뒤 임계값을 넘는 짝을 버려서 같은 문제가 있습니다. scipy를 쓸 때도 덧붙인 행렬을 주면 됩니다.</li>
+    <li>고친 뒤에도 Greedy보다 낫지 않았습니다. 떨어져 있으면 두 방법이 같은 답이고, 겹치면 감지가 하나뿐이라 고를 것이 없기 때문입니다.</li>
+  </ul></div>
+</section>
+
+<!-- 10. B6 ID 일생 -->
+<section class="slide" data-title="B6. ID 주고 지우기">
+  <div class="kicker"><span class="tag">B</span>번호 붙이기 ⑥</div>
+  <h2>3번 이어지면 ID, 15프레임 넘게 안 보이면 삭제</h2>
+  <div class="imgwrap" style="flex:none; height:240px"><figure style="width:100%; height:240px"><img style="height:240px" src="../figures/mech_id_life.png" alt="트랙 상태 타임라인"></figure></div>
+  <div class="cols c3" style="flex:none; margin-top:14px">
+    <div class="box"><p class="small" style="margin:0"><b>T16</b>: 128프레임 후보 → 매칭 1, 2 → 130프레임 3번째에 <b>ID 6</b></p></div>
+    <div class="box"><p class="small" style="margin:0"><b>T2 (ID 1)</b>: 143부터 안 보임 1 … 15 → 158프레임에 삭제</p></div>
+    <div class="box"><p class="small" style="margin:0"><b>T14, T15</b>: 한두 번 보이고 2프레임 연속 놓침 → ID 없이 사라진 잡티</p></div>
+  </div>
+  <table class="xs" style="margin-top:14px">
+    <tr><th>사라짐 허용</th><th class="num">5프레임</th><th class="num">15 (기본)</th><th class="num">50</th></tr>
+    <tr><td>전체 IDSW / 발급 ID</td><td class="num">28 / 386</td><td class="num">26 / 289</td><td class="num">22 / 234</td></tr>
+  </table>
+  <div class="speaker"><ul>
+    <li>배경 차분은 한두 프레임씩 사람을 놓칩니다. 바로 지우면 같은 사람이 새 ID를 받아, 5프레임이면 발급 ID가 386개로 늘었습니다.</li>
+    <li>이 데이터에서는 50이 더 좋았습니다. 15는 "떠난 사람의 ID가 새로 온 사람에게 붙는" 위험을 걱정한 보수적 선택이고, 그 위험은 측정하지 않았습니다.</li>
+    <li>후보 3번은 SORT의 min_hits, DeepSORT의 n_init과 같은 값입니다.</li>
+  </ul></div>
+</section>
+
+<!-- 11. B7 칼만 -->
+<section class="slide" data-title="B7. 칼만 필터">
+  <div class="kicker"><span class="tag">B</span>번호 붙이기 ⑦ (선택 <code>--kalman</code>)</div>
+  <h2>예측 → 측정 → 이득 K만큼 섞기</h2>
+  <div class="imgwrap" style="flex:none; height:270px"><figure style="width:100%; height:270px"><img style="height:270px" src="../figures/mech_kalman_step.png" alt="칼만 예측·보정과 이득 K"></figure></div>
+  <div class="cols c2" style="flex:none; margin-top:12px">
+    <div class="box"><p class="small" style="margin:0">465프레임: 이전 x 80.24, 속도 −0.36 → 예측 <b>79.88</b>, 측정 83.73<br>보정 = 79.88 + <b>0.380</b> × (83.73 − 79.88) = <b>81.35</b></p></div>
+    <div class="box orange"><p class="small" style="margin:0">예측과 실제 중심의 평균 거리: 그대로 두기 <b>1.90px</b> vs 칼만 <b>2.07px</b>.<br>겹침 IDSW 16 → 17, 전체 26 → 24.</p></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>K = P ÷ (P + R). 첫 측정은 속도를 몰라 P가 35로 커서 K 0.897, 거의 측정을 따릅니다. 측정이 쌓이면 0.38 근처로 자리 잡아 예측을 더 믿습니다.</li>
+    <li>오른쪽 그래프에서 K가 튀는 곳은 사람을 몇 프레임 놓친 뒤입니다. 측정 없이 예측만 하면 불확실성이 커집니다.</li>
+    <li>CAVIAR 사람은 프레임당 1~2픽셀만 움직이고 덩어리 중심이 몇 픽셀씩 튀어, 이 영상에서는 예측이 "그대로 두기"보다 낫지 않았습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 12. C 한 바퀴 -->
+<section class="slide" data-title="C. 특징점 매칭 한 바퀴">
+  <div class="kicker"><span class="tag">C</span>등록한 물체 다시 찾기</div>
+  <h2>특징점 865개 → 비율 검사 42쌍 → inlier 40 → 찾음</h2>
+  <div class="imgwrap" style="flex:none; height:300px"><figure style="width:100%; height:300px"><img style="height:300px" src="../figures/arch_feature_steps.png" alt="box.png와 box_in_scene.png 특징점 매칭 단계"></figure></div>
+  <div class="flow" style="margin-top:14px">
+    <div class="step"><div class="n" style="color:var(--blue)">8</div><b>FAST</b><div class="xs muted">모서리 점 찾기</div></div><div class="arrow">→</div>
+    <div class="step"><div class="n" style="color:var(--blue)">9</div><b>BRIEF</b><div class="xs muted">256비트 지문, 해밍 거리</div></div><div class="arrow">→</div>
+    <div class="step"><div class="n" style="color:var(--blue)">10</div><b>비율 검사</b><div class="xs muted">1등 &lt; 0.75 × 2등</div></div><div class="arrow">→</div>
+    <div class="step"><div class="n" style="color:var(--blue)">11</div><b>RANSAC</b><div class="xs muted">inlier ≥ 15 → TARGET DETECTED</div></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>등록 이미지 box.png(324×223)를 실제 사진 box_in_scene.png(512×384)에서 찾는 한 바퀴입니다. ORB 기본값입니다.</li>
+    <li>매칭률 = inlier 40 ÷ 등록 특징점 865 = 4.6%. 낮아 보이지만 15개 기준을 넉넉히 넘습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 13. C8 FAST -->
+<section class="slide" data-title="C8. FAST와 피라미드">
+  <div class="kicker"><span class="tag">C</span>등록한 물체 다시 찾기 ⑧</div>
+  <h2>원 위 16칸 중 9칸 연속이 확 다르면 모서리</h2>
+  <div class="imgwrap" style="flex:none; height:300px"><figure style="width:100%; height:300px"><img style="height:300px" src="../figures/mech_orb_fast.png" alt="FAST 원 16칸 검사와 피라미드 층별 특징점"></figure></div>
+  <div class="cols c2" style="flex:none; margin-top:12px">
+    <p class="small" style="margin:0">(133, 147): 가운데 214, 원 16칸 중 <b>15칸 연속</b> 194 미만 → 모서리.<br>평평한 곳 (70, 16): 16칸 최대−최소 <b>5</b> → 아님.</p>
+    <p class="small" style="margin:0">1.2배씩 줄인 8층: 217, 181, 151, 126, 105, 65, 20, 0.<br>점의 <b>90.6%</b>가 물체 왼쪽 절반 → 왼쪽 50% 가리면 inlier 7.</p>
+  </div>
+  <div class="speaker"><ul>
+    <li>모서리는 위치가 한 점으로 정해집니다. 평평한 곳은 어디로 옮겨도 같아 보이고, 곧은 테두리는 테두리를 따라 미끄러져도 같아 보입니다.</li>
+    <li>후보는 Harris 모서리 점수로 순위를 매겨 1,000개까지 남깁니다. 7층(90×62)은 가장자리 31픽셀씩 빼면 자리가 없어 0개입니다.</li>
+    <li>점이 왼쪽 글씨 쪽에 몰려 있어서, 가림은 "몇 %"보다 "어디를" 가렸는지가 중요했습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 14. C9 BRIEF -->
+<section class="slide" data-title="C9. 기술자와 해밍 거리">
+  <div class="kicker"><span class="tag">C</span>등록한 물체 다시 찾기 ⑨</div>
+  <h2>256쌍 밝기 비교 → 0/1 256개, 다른 비트 수로 비교</h2>
+  <div class="imgwrap" style="flex:none; height:320px"><figure style="width:100%; height:320px"><img style="height:320px" src="../figures/mech_orb_brief.png" alt="방향, 256비트 기술자, 해밍 거리"></figure></div>
+  <div class="cols c3" style="flex:none; margin-top:12px">
+    <div class="box green"><p class="small" style="margin:0">진짜 짝: <b>45</b>비트 다름</p></div>
+    <div class="box red"><p class="small" style="margin:0">2등 후보: <b>78</b>비트 다름</p></div>
+    <div class="box"><p class="small" style="margin:0">아무 쌍 2,000개 평균: <b>125.5</b> (≈ 128)</p></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>점 주변 패치에서 정해 둔 256쌍 (p, q)를 비교해 p가 어두우면 1을 적습니다. XOR 후 1의 개수만 세면 되어 매우 빠릅니다.</li>
+    <li>패치의 방향(밝기 무게중심 쪽)을 먼저 구하고 그 방향만큼 돌려 읽습니다. 등록점 156도, 짝 160.5도로 방향이 같아 같은 비트가 나옵니다. 그래서 평면 회전은 0~180도 모두 찾았습니다.</li>
+    <li>ORB는 회전과 크기만 보정합니다. 옆으로 돌아 찌그러지면(3D 60도) inlier가 171.6 → 6.2로 무너졌습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 15. C10 비율 검사 -->
+<section class="slide" data-title="C10. 비율 검사">
+  <div class="kicker"><span class="tag">C</span>등록한 물체 다시 찾기 ⑩</div>
+  <h2>1등이 2등보다 확실히 가까울 때만: 865 → 42</h2>
+  <div class="cols c21">
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/mech_ratio.png" alt="비율 검사: 1등 거리 vs 2등 거리"></figure></div>
+    <div>
+      <p class="small">1등 거리 &lt; <b>0.75</b> × 2등 거리 (Lowe 2004)</p>
+      <table class="small">
+        <tr><th>거르는 방법</th><th class="num">통과</th><th class="num">inlier</th></tr>
+        <tr class="em"><td>비율 0.75</td><td class="num">42</td><td class="num">40</td></tr>
+        <tr><td>1등 거리 &lt; 50</td><td class="num">50</td><td class="num">31</td></tr>
+        <tr><td>1등 거리 &lt; 64</td><td class="num">186</td><td class="num">40</td></tr>
+      </table>
+      <p class="small" style="margin-top:12px">통과한 점 1등 거리 중앙값 <b>45</b>, 탈락 <b>73</b>.<br>비율 0.8 → 51개, 0.7 → 30개.</p>
+      <p class="xs muted">"56 &lt; 0.75 × 76 = 57.0 → 통과"한 쌍도 RANSAC에서 outlier였습니다.</p>
+    </div>
+  </div>
+  <div class="speaker"><ul>
+    <li>회색 점 823개는 대각선 근처, 즉 1등과 2등이 비슷하게 가깝습니다. 헷갈리는 점입니다.</li>
+    <li>1등 거리 하나로 거르면 무늬가 단순한 점과 복잡한 점을 같은 잣대로 재게 됩니다. 같은 inlier 40개를 얻으려면 186개를 통과시켜야 했습니다.</li>
+    <li>같은 글자처럼 반복되는 무늬는 진짜 짝과 닮은 2등이 있어 탈락합니다.</li>
+  </ul></div>
+</section>
+
+<!-- 16. C11 RANSAC -->
+<section class="slide" data-title="C11. RANSAC">
+  <div class="kicker"><span class="tag">C</span>등록한 물체 다시 찾기 ⑪</div>
+  <h2>4쌍으로 평면 변환 H → 맞는 짝 세기 → 반복</h2>
+  <div class="imgwrap" style="flex:none; height:270px"><figure style="width:100%; height:270px"><img style="height:270px" src="../figures/mech_ransac.png" alt="RANSAC inlier, 재투영 오차, 4쌍 뽑기 반복"></figure></div>
+  <div class="cols c2" style="flex:none; margin-top:12px">
+    <div class="box"><p class="small" style="margin:0">inlier 40쌍 오차 중앙값 <b>0.83px</b> · outlier 2쌍 <b>78.0, 221.1px</b><br>직접 1,000번 뽑기: outlier 섞임 중앙값 6개(최대 14), 진짜 4쌍 중앙값 24개(최대 <b>40</b>)</p></div>
+    <table class="xs">
+      <tr><th>inlier 비율</th><th class="num">0.95</th><th class="num">0.5</th><th class="num">0.3</th><th class="num">0.1</th></tr>
+      <tr><td>99%로 한 번 진짜 4쌍</td><td class="num">3번</td><td class="num">71번</td><td class="num">566번</td><td class="num">46,049번</td></tr>
+    </table>
+  </div>
+  <div class="speaker"><ul>
+    <li>평평한 물체는 어떤 각도에서 봐도 3×3 행렬 하나로 옮겨집니다. 모르는 수가 8개, 짝 하나가 식 2개라 4쌍이면 구합니다.</li>
+    <li>틀린 짝이 섞인 H는 다른 짝들과 안 맞아 inlier가 적습니다. 진짜 4쌍이어도 가까이 붙은 점이면 부정확해, 여러 번 뽑아 가장 많이 맞는 것을 고르고 마지막에 inlier 전체로 다시 계산합니다.</li>
+    <li>판정은 inlier 15개 이상 + 옮긴 사각형이 볼록. 시연 영상에서 물체 없는 70프레임 오탐 0이었습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 17. 결과: 추적 -->
+<section class="slide" data-title="결과: 추적">
+  <div class="kicker">얼마나 잘 되나</div>
+  <h2>혼자 걸으면 90%, 겹치면 10개 중 9개 실패</h2>
+  <div class="cols c12">
+    <div>
+      <table class="small nowrap1">
+        <tr><th>상황</th><th class="num">장면</th><th class="num">IDSW</th><th class="num">실패</th><th class="num">실패율</th><th class="num">유지율</th></tr>
+        <tr><td>단일 객체 이동</td><td class="num">10</td><td class="num">2</td><td class="num">3</td><td class="num">40%</td><td class="num">90.3%</td></tr>
+        <tr class="em"><td>두 객체 겹침</td><td class="num">10</td><td class="num">16</td><td class="num">20</td><td class="num">90%</td><td class="num">57.7%</td></tr>
+        <tr><td>객체 일시 정지</td><td class="num">5</td><td class="num">4</td><td class="num">2</td><td class="num">80%</td><td class="num">54.8%</td></tr>
+        <tr class="em"><td>조명 변화</td><td class="num">5</td><td class="num">4</td><td class="num">6</td><td class="num">100%</td><td class="num">49.1%</td></tr>
+      </table>
+      <p class="xs muted" style="margin-top:10px">기본 설정: 중심점 거리 + Greedy. 조명 변화 없이 같은 장면은 실패율 60%. 출처 logs/exp_tracking.log</p>
+      <div class="box blue" style="margin-top:12px"><p class="small" style="margin:0">처리 속도 384×288 <b>395.1fps</b>, 640×480 ORB 매칭까지 <b>96.4fps</b> (SIFT 19.9fps)</p></div>
+    </div>
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/tracking_examples.png" alt="추적 결과 예시"></figure></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>실패율은 ID Switch나 추적 실패가 한 번이라도 난 장면의 비율입니다. 명세 정의대로 셌습니다.</li>
+    <li>약한 곳은 세 가지입니다: 겹침(위치가 합쳐짐), 정지(배경에 먹힘), 조명(화면 전체가 전경).</li>
+  </ul></div>
+</section>
+
+<!-- 18. 겹침에서 무엇이 깨지나 -->
+<section class="slide" data-title="겹침의 원인">
+  <div class="kicker">실패 분석</div>
+  <h2>겹친 순간 두 사람이 "중심점 하나"로 합쳐진다</h2>
+  <div class="flow" style="flex:none">
+    <div class="step"><div class="n">1</div><b>겹치기 전 (430)</b><p class="small" style="margin:6px 0 0">밝은 옷 사람2 = ID 9<br>어두운 옷 사람0 = ID 12</p></div>
+    <div class="arrow">→</div>
+    <div class="step" style="background:var(--red-soft)"><div class="n">2</div><b>겹친 동안 (445~465)</b><p class="small" style="margin:6px 0 0">덩어리 1개 = 감지 1개.<br>가까운 ID 9만 잇고, ID 12는 15프레임 뒤 삭제</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="n">3</div><b>갈라진 뒤 (475~485)</b><p class="small" style="margin:6px 0 0">ID 9는 덩어리 중심에서 더 가까운 사람0에게.<br>사람2는 새 ID 14</p></div>
+  </div>
+  <div class="cols c2" style="flex:none; margin-top:20px">
+    <div class="box red"><h3>결과: ID Switch 2회</h3><p class="small" style="margin:0">사람0: ID 12 → 9, 사람2: ID 9 → 14<br>(Meet_Split_3rdGuy 416~493, 프레임별로 직접 확인)</p></div>
+    <div class="box"><h3>핵심은 2단계</h3><p class="small" style="margin:0">3단계에서 Tracker가 가진 것은 "갈라지기 직전 덩어리의 위치"뿐입니다. 누가 누구인지 알려 줄 정보가 이미 사라졌습니다.</p></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>대표 장면을 프레임별로 보며 코드가 센 값과 같은지 확인한 과정입니다.</li>
+    <li>감지 박스 하나가 정답 2명 이상을 품은 비율이 6.4%였습니다. 이 프레임들에서는 어떤 매칭 알고리즘도 두 사람에게 각각 ID를 줄 수 없습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 19. 규칙을 더하면 -->
+<section class="slide" data-title="규칙을 더하면">
+  <div class="kicker">실패 분석</div>
+  <h2>위치 규칙을 아무리 더해도 겹침 실패율은 90%</h2>
+  <table class="xs">
+    <tr><th>시도</th><th>의도</th><th class="num">겹침 IDSW</th><th class="num">겹침 실패율</th><th class="num">전체 IDSW</th><th class="num">발급 ID</th></tr>
+    <tr><td>거리 + Greedy (기본)</td><td></td><td class="num">16</td><td class="num">90%</td><td class="num">26</td><td class="num">289</td></tr>
+    <tr><td>거리 임계값 20 / 80px</td><td>잘못 잇지 않기 / 멀리서 다시 잡기</td><td class="num">17 / 17</td><td class="num">90%</td><td class="num">27 / 28</td><td class="num">324 / 271</td></tr>
+    <tr><td>사라짐 허용 50프레임</td><td>겹친 동안 ID 기억하기</td><td class="num">15</td><td class="num">90%</td><td class="num">22</td><td class="num">234</td></tr>
+    <tr><td>넓이 변화 2배 제한</td><td>합쳐진 덩어리에 ID 안 넘기기</td><td class="num"><b>27</b></td><td class="num">90%</td><td class="num">37</td><td class="num">418</td></tr>
+    <tr class="em"><td>색 히스토그램 비용</td><td>옷 색으로 구분하기 (외형)</td><td class="num">14</td><td class="num">90%</td><td class="num">23</td><td class="num">274</td></tr>
+    <tr><td>Hungarian / IoU / 칼만</td><td>보너스 1, 3, 4</td><td class="num">17 / 20 / 17</td><td class="num">100 / 90 / 90%</td><td class="num">27 / 28 / 24</td><td class="num">289 / 336 / 296</td></tr>
+    <tr><td>규칙 모두</td><td></td><td class="num">27</td><td class="num">90%</td><td class="num">39</td><td class="num">401</td></tr>
+  </table>
+  <div class="box blue" style="margin-top:16px"><p class="small" style="margin:0">거리, IoU, 예측 위치, 넓이는 모두 <b>"어디에 얼마나 크게 있나"</b>입니다. 두 사람이 같은 곳에 있으면 이 정보는 둘에게 똑같습니다. 조금이라도 도움이 된 것은 위치가 아닌 <b>외형(색)</b>뿐이었습니다.</p></div>
+  <div class="speaker"><ul>
+    <li>임계값은 "얼마나 멀면 다른 사람인가"를 정하는데, 겹칠 때 두 사람은 둘 다 가깝습니다. 20, 40, 80 어디서도 16~17입니다.</li>
+    <li>넓이 제한은 오히려 나빠졌습니다. 합쳐진 덩어리가 새 ID를 받고, 갈라질 때 또 새 ID를 받았습니다. 규칙 하나를 막으면 다른 곳에서 ID가 생깁니다.</li>
+    <li>규칙을 다 합치면 가장 나빴습니다. 규칙끼리 서로의 가정을 깹니다.</li>
+  </ul></div>
+</section>
+
+<!-- 20. 조명과 정지 -->
+<section class="slide" data-title="조명과 정지">
+  <div class="kicker">실패 분석</div>
+  <h2>밝기가 절반이 되면 화면 99.5%가 "움직임"</h2>
+  <div class="cols c12">
+    <div>
+      <ul class="small">
+        <li>거대한 덩어리는 면적 상한(화면 50%)에 걸려 버려져, <b>21프레임(0.84초)</b> 동안 아무도 감지하지 못합니다.</li>
+        <li>그동안 트랙이 15프레임을 넘겨 지워지고, 회복 뒤 <b>새 ID</b>를 받습니다.</li>
+        <li>정지: 학습률 0.005에서도 서 있는 사람 재현율 55.8% → 정지 실패율 80%.</li>
+      </ul>
+      <table class="small" style="margin-top:12px">
+        <tr><th>설정</th><th class="num">조명 IDSW</th><th class="num">조명 유지율</th></tr>
+        <tr><td>기본</td><td class="num">4</td><td class="num">49.1%</td></tr>
+        <tr class="em"><td>전경 &gt; 50%면 학습률 0.3</td><td class="num">0</td><td class="num">75.8%</td></tr>
+      </table>
+      <p class="xs muted" style="margin-top:8px">겹침 IDSW는 16 그대로. 느린 조명 변화와 사람을 가르는 근본 기준은 여전히 없습니다.</p>
+    </div>
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/background_lighting.png" alt="조명 변화 뒤 전경 비율"></figure></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>조명 변화 5개 장면 모두 실패했고, 조명 변화 없이 같은 장면은 60%였습니다. 조명이 더한 몫은 5개 중 2개입니다.</li>
+    <li>"화면 대부분이 바뀌면 조명으로 보고 빨리 다시 배운다"는 규칙으로 조명 장면 ID Switch가 0이 되었습니다. 실제 CCTV라면 노출 고정이나 적외선 조명도 함께 쓰겠습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 21. 특징점 결과 -->
+<section class="slide" data-title="결과: 특징점">
+  <div class="kicker">얼마나 잘 되나</div>
+  <h2>평면 회전은 다 찾고, 3D 60도에서 ORB·SIFT 모두 0%</h2>
+  <div class="cols c12">
+    <div>
+      <table class="xs nowrap1">
+        <tr><th>조건 (장면 5개 평균)</th><th class="num">ORB inlier</th><th class="num">ORB 찾음</th><th class="num">SIFT inlier</th><th class="num">SIFT 찾음</th></tr>
+        <tr><td>정면</td><td class="num">171.6</td><td class="num">100%</td><td class="num">253.4</td><td class="num">100%</td></tr>
+        <tr><td>60도 회전 (평면)</td><td class="num">184.2</td><td class="num">100%</td><td class="num">282.6</td><td class="num">100%</td></tr>
+        <tr><td>30도 회전 (3D)</td><td class="num">168.8</td><td class="num">100%</td><td class="num">222.4</td><td class="num">100%</td></tr>
+        <tr class="em"><td>60도 회전 (3D)</td><td class="num">6.2</td><td class="num">0%</td><td class="num">12.2</td><td class="num">0%</td></tr>
+        <tr><td>30% 가림 (네 방향)</td><td class="num">121.2</td><td class="num">100%</td><td class="num">183.8</td><td class="num">100%</td></tr>
+        <tr><td>50% 가림 (네 방향)</td><td class="num">78.5</td><td class="num">75%</td><td class="num">110.2</td><td class="num">100%</td></tr>
+      </table>
+      <p class="xs muted" style="margin-top:10px">회전·가림 장면은 box.png를 변형해 합성. 실제 사진 box_in_scene.png 1장도 측정 (inlier 40).</p>
+    </div>
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/feature_examples.png" alt="특징점 매칭 예시"></figure></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>평면 회전은 0~180도 모두 찾았습니다. 방향을 맞춰 읽도록 설계자가 미리 대비한 변화라서 강합니다.</li>
+    <li>3D 회전은 가로 폭이 cos(각도)로 줄어 무늬가 찌그러집니다. 60도면 절반입니다. 설계에 없는 변화라 무너집니다.</li>
+    <li>ORB 50% 가림이 75%인 것은 점이 왼쪽에 몰려 있어서입니다. 왼쪽을 가리면 실패, 오른쪽을 가리면 거의 그대로입니다.</li>
+  </ul></div>
+</section>
+
+<!-- 22. 완화 시도 -->
+<section class="slide" data-title="손 설계 특징의 한계">
+  <div class="kicker">실패 분석</div>
+  <h2>3D 회전에 효과가 있던 것은 "비스듬한 모습을 미리 보여 주기"뿐</h2>
+  <table class="small">
+    <tr><th>시도 (inlier 평균 / 찾음)</th><th class="num">3D 60도</th><th class="num">3D 70도</th><th class="num">50% 가림</th></tr>
+    <tr><td>ORB 기본</td><td class="num">6.2 / 0%</td><td class="num">1.6 / 0%</td><td class="num">78.5 / 75%</td></tr>
+    <tr><td>ORB 특징점 3000개</td><td class="num">6.0 / 0%</td><td class="num">5.6 / 0%</td><td class="num">183.2 / 100%</td></tr>
+    <tr><td>ORB 비율 0.85 (느슨하게)</td><td class="num">18.6 / 80%</td><td class="num">5.6 / 0%</td><td class="num">102.0 / 75%</td></tr>
+    <tr><td>SIFT</td><td class="num">12.2 / 0%</td><td class="num">3.0 / 0%</td><td class="num">110.2 / 100%</td></tr>
+    <tr class="em"><td>SIFT + 여러 각도 등록 (0/30/50/65도)</td><td class="num">117.4 / 100%</td><td class="num">69.6 / 100%</td><td class="num">112.2 / 100%</td></tr>
+  </table>
+  <div class="cols c2" style="flex:none; margin-top:16px">
+    <div class="box orange"><p class="small" style="margin:0"><b>실제보다 좋게 나온 값</b>: 등록 사진과 시험 장면을 같은 합성 함수로 만들어, 65도 등록은 시험 문제를 거의 미리 본 셈입니다.</p></div>
+    <div class="box blue"><p class="small" style="margin:0">특징을 고친 것이 아니라 <b>볼 모습을 데이터로 보여 준 것</b>. 이것을 수만 장으로 자동으로 하는 것이 학습된 특징입니다.</p></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>점을 늘려도 60도는 그대로였습니다. 찌그러진 무늬의 기술자는 여전히 다릅니다. 반대로 가림에는 효과가 있었습니다(75% → 100%).</li>
+    <li>ORB의 256쌍 비교나 SIFT의 4×4칸 × 8방향은 사람이 정한 고정 규칙이라, 예상 못 한 변화가 오면 고칠 방법이 없습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 23. 실제 프레임워크와 비교 -->
+<section class="slide" data-title="실제 라이브러리와 비교">
+  <div class="kicker">검증</div>
+  <h2>직접 짠 부분을 실제 라이브러리와 같은 입력으로</h2>
+  <div class="cols c3">
+    <div class="box"><h3>Hungarian vs scipy</h3><p class="small" style="margin:0">무작위 2,375개 총비용 <b>모두 같음</b>. Tracker가 만든 실제 행렬 559개는 고른 짝까지 같음.<br>5×5에서 내 구현 149µs, scipy 1.7µs.</p></div>
+    <div class="box"><h3>cv2 vs filterpy 칼만</h3><p class="small" style="margin:0">같은 행렬, 정답 중심점 404개. 예측 차이 최대 <b>1.93×10⁻⁵px</b> (32비트 vs 64비트 반올림).<br>한 단계 7.8µs vs 29.7µs.</p></div>
+    <div class="box"><h3>내 Tracker vs TrackerMIL</h3><p class="small" style="margin:0">단일 이동 10개: 유지율 <b>90.3%</b> vs 잡은 프레임 <b>80.2%</b> (MIL 5번 평균, 76.2~83.3%).<br>MIL은 시드로도 고정 안 됨.</p></div>
+  </div>
+  <table class="xs" style="margin-top:16px">
+    <tr><th>항목</th><th>이 프로젝트</th><th>SORT · DeepSORT · ByteTrack</th></tr>
+    <tr><td>비용</td><td>중심점 거리 (또는 1 − IoU)</td><td>1 − IoU; DeepSORT는 외형 코사인 거리 + 마할라노비스</td></tr>
+    <tr><td>사라짐 허용 / ID 부여</td><td>15프레임 / 3번</td><td>max_age 1 · 30 · 30 / min_hits 3, n_init 3</td></tr>
+    <tr><td>감지기</td><td>MOG2 배경 차분</td><td>학습된 CNN (Faster R-CNN, YOLOX)</td></tr>
+  </table>
+  <div class="speaker"><ul>
+    <li>비교용 라이브러리는 의존성에 넣지 않고 uv run --with로 실험할 때만 설치했습니다.</li>
+    <li>가장 큰 차이는 감지기입니다. 추적 규칙보다 감지 품질이 결과를 좌우합니다. SORT·ByteTrack은 실행해 보지 않았고, 기본값은 공식 코드에서 확인했습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 24. MOT 계보 -->
+<section class="slide" data-title="추적 계보">
+  <div class="kicker">계보</div>
+  <h2>이 과제는 배경 차분 + 위치 연결, 연구는 검출 + 외형으로</h2>
+  <div class="imgwrap" style="flex:none; height:360px"><figure style="width:100%; height:360px"><img style="height:360px" src="../figures/mot_lineage.png" alt="다중 객체 추적 계보"></figure></div>
+  <table class="xs" style="margin-top:10px">
+    <tr><th>같은 YOLOX 검출, 연결만 바꿈 (MOT17 검증)</th><th class="num">MOTA</th><th class="num">IDF1</th><th class="num">ID Switch</th></tr>
+    <tr><td>SORT (외형 안 씀) / DeepSORT (외형) / BYTE (낮은 점수 상자)</td><td class="num">74.6 / 75.4 / 76.6</td><td class="num">76.9 / 77.2 / 79.3</td><td class="num">291 / 239 / 159</td></tr>
+  </table>
+  <div class="speaker"><ul>
+    <li>ByteTrack 논문 표 2입니다. 검출기가 같으면 연결 방법 차이는 몇 점입니다. 반면 SORT 논문에서 검출기만 바꾸면 MOTA가 15.1 → 34.0이었습니다.</li>
+    <li>이 과제는 MOTA·IDF1을 계산하지 않았고 영상과 ID Switch 세는 법도 달라 직접 비교하면 안 됩니다. "연구가 어디로 갔나"만 보여 줍니다.</li>
+  </ul></div>
+</section>
+
+<!-- 25. 특징점 계보 -->
+<section class="slide" data-title="특징점 계보">
+  <div class="kicker">계보</div>
+  <h2>손 설계 점·기술자에서 학습된 점·매칭기로</h2>
+  <div class="cols c21">
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/feature_lineage.png" alt="특징점 매칭 계보"></figure></div>
+    <div>
+      <p class="small">HPatches 호모그래피 (SuperPoint 논문 표 4): 귀퉁이 오차 ε픽셀 이하 비율</p>
+      <table class="small">
+        <tr><th>방법</th><th class="num">ε=1</th><th class="num">ε=3</th><th class="num">ε=5</th></tr>
+        <tr class="em"><td>ORB (기본)</td><td class="num">.150</td><td class="num">.395</td><td class="num">.538</td></tr>
+        <tr><td>SIFT</td><td class="num">.424</td><td class="num">.676</td><td class="num">.759</td></tr>
+        <tr><td>SuperPoint</td><td class="num">.310</td><td class="num">.684</td><td class="num">.829</td></tr>
+      </table>
+      <p class="small" style="margin-top:12px">ORB가 가장 낮고, 가장 엄격한 ε=1에서는 SIFT가 학습 방법보다 높습니다. <b>학습이 늘 이기지는 않습니다.</b></p>
+    </div>
+  </div>
+  <div class="speaker"><ul>
+    <li>HPatches는 평평한 장면을 조명·시점을 바꿔 찍은 사진 묶음입니다. 이 과제의 "등록 이미지를 장면에서 찾아 사각형 그리기"와 같은 일입니다.</li>
+    <li>학습 방법의 이점은 느슨한 기준과, 매칭기까지 학습한 SuperGlue·LoFTR에서 크게 보입니다.</li>
+  </ul></div>
+</section>
+
+<!-- 26. 딥러닝이 필요한 이유 -->
+<section class="slide" data-title="학습이 필요한 이유">
+  <div class="kicker">결론으로</div>
+  <h2>개선이 생긴 순간은 모두 "새로운 종류의 정보"를 넣었을 때</h2>
+  <div class="cols c3">
+    <div class="box green"><h3>외형을 학습하면</h3><p class="small" style="margin:0">색 하나로 겹침 IDSW 16 → 14. Re-ID 외형 벡터(DeepSORT)는 갈라진 뒤 "누구인가"를 위치 대신 외형으로.<br><span class="muted">단, 붙은 두 사람을 따로 감지하는 학습된 검출기가 함께 필요.</span></p></div>
+    <div class="box green"><h3>변형을 학습하면</h3><p class="small" style="margin:0">비스듬한 모습 3장을 더 등록하니 SIFT 3D 60·70도가 0% → 100%. SuperPoint 같은 학습된 특징은 이것을 수만 장으로.<br><span class="muted">단, 본 적 없는 변화에는 다시 약해질 수 있음.</span></p></div>
+    <div class="box green"><h3>사람 모양을 학습하면</h3><p class="small" style="margin:0">학습된 검출기는 배경을 쓰지 않아, 조명이 바뀌어도 사람이 멈춰도 찾습니다.<br><span class="muted">단, 아주 어둡거나 역광이면 정보가 부족.</span></p></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>이 시스템이 판단에 쓰는 정보는 "밝기가 바뀐 곳", "덩어리의 위치와 크기", "사람이 정한 무늬 요약"뿐입니다. 이 정보로는 겹친 두 사람, 멈춘 사람과 배경, 조명과 사람, 찌그러진 물체를 구분할 수 없었습니다.</li>
+    <li>딥러닝은 이런 정보를 사람이 몇 개 골라 넣는 대신, 데이터에서 구분에 필요한 특징을 스스로 배우게 합니다.</li>
+  </ul></div>
+</section>
+
+<!-- 27. 보너스와 앱 -->
+<section class="slide" data-title="보너스와 앱">
+  <div class="kicker">보너스와 앱</div>
+  <h2>보너스 4개 구현, 앱은 키·마우스·침입 구역까지</h2>
+  <div class="cols c12">
+    <div>
+      <table class="xs">
+        <tr><th>보너스</th><th>결과 (같은 30개 장면)</th></tr>
+        <tr><td>1. Hungarian (NumPy만)</td><td>scipy와 총비용 일치. 겹침 IDSW 16 → 17</td></tr>
+        <tr><td>2. 침입 감지 구역</td><td>마우스로 지정, 경고·CSV 기록. 경계에서 3번 기록되던 것을 25프레임 재무장으로 1건</td></tr>
+        <tr><td>3. IoU 매칭</td><td>겹침 IDSW 16 → 20</td></tr>
+        <tr><td>4. 칼만 필터</td><td>겹침 16 → 17, 전체 26 → 24</td></tr>
+      </table>
+      <p class="small" style="margin-top:12px">키: <code>q</code> 종료 · <code>s</code> 스냅샷 · <code>p</code> 일시정지 · <code>m</code> 마스크 보기. 창 없이 키 재생(<code>--keys</code>)으로 확인: 스냅샷 2장, 251프레임에서 종료.</p>
+    </div>
+    <div class="imgwrap"><figure style="width:100%"><img src="../figures/app_intrusion.png" alt="침입 구역 경고 화면"></figure></div>
+  </div>
+  <div class="speaker"><ul>
+    <li>보너스 세 가지(Hungarian, IoU, 칼만)는 모두 겹침을 낫게 하지 못했습니다. 앞에서 본 "위치만으로는 구분할 수 없다"는 결론과 같습니다.</li>
+    <li>침입 구역은 처음에 같은 사람이 경계 바로 옆에서 흔들려 3번 기록됐고, 1초 넘게 밖에 있어야 다시 경고하도록 고쳤습니다.</li>
+  </ul></div>
+</section>
+
+<!-- 28. 결론 -->
+<section class="slide" data-title="결론">
+  <div class="kicker">결론과 배운 점</div>
+  <h2>위치만으로는 누가 누구인지 알 수 없다</h2>
+  <div class="cols c12">
+    <div>
+      <table class="xs">
+        <tr><th>한계</th><th>근거</th><th>남은 문제</th></tr>
+        <tr><td>겹치면 ID가 바뀐다</td><td>실패율 90%, IDSW 16</td><td>최선(색)이 14</td></tr>
+        <tr><td>멈추면 사라진다</td><td>정지 실패율 80%</td><td>학습률을 낮추면 조명·유령에 약함</td></tr>
+        <tr><td>조명이 바뀌면 전부 잃는다</td><td>화면 99.5% 전경</td><td>재학습 규칙으로 IDSW 0, 근본 기준은 없음</td></tr>
+        <tr><td>비스듬하면 못 찾는다</td><td>3D 60도 ORB·SIFT 0%</td><td>등록한 각도만 해결</td></tr>
+      </table>
+    </div>
+    <div class="box blue" style="align-self:start">
+      <h3>배운 점</h3>
+      <ul>
+        <li>한 단계 안의 계산(108.2, 0.4, 0.380, 45비트)을 따라가 보면 <b>어디서 정보가 사라지는지</b> 보인다.</li>
+        <li>규칙을 더하면 한 곳을 고치고 다른 곳이 깨진다(넓이 제한: 16 → 27).</li>
+        <li>측정 기준을 코드로 옮겨야 같은 숫자가 다시 나온다.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="speaker"><ul>
+    <li>정리하면, 이 시스템은 혼자 걷는 사람은 잘 따라가지만 겹침, 정지, 조명, 3D 회전에서 무너졌고, 그 원인은 값이 아니라 쓰는 정보의 종류였습니다.</li>
+    <li>외형과 사람 모양을 데이터로 배우는 방법이 다음 단계이고, 이 가설은 학습된 검출기·Re-ID로 같은 30개 장면을 다시 재 보아야 확인됩니다.</li>
+    <li>감사합니다. 질문 받겠습니다.</li>
+  </ul></div>
+</section>
+
+</div></div>
+
+<div id="notes"><h4>발표자 노트</h4><div id="notes-body"></div></div>
+<div id="help">← → 이동 · N 노트 · O 전체 보기 · F 전체 화면</div>
+<div id="hud">
+  <button id="prev" aria-label="이전">←</button>
+  <span id="counter">1 / 1</span>
+  <button id="next" aria-label="다음">→</button>
+  <button id="notes-btn">노트</button>
+</div>
+
+<script>
+(function () {
+  const deck = document.getElementById('deck');
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const counter = document.getElementById('counter');
+  const progress = document.getElementById('progress');
+  const notes = document.getElementById('notes');
+  const notesBody = document.getElementById('notes-body');
+  let i = 0;
+
+  slides.forEach((s, k) => {
+    const f = document.createElement('div');
+    f.className = 'footer';
+    f.innerHTML = '<span>A3-2 · ' + (s.dataset.title || '') + '</span><span>' + (k + 1) + ' / ' + slides.length + '</span>';
+    s.appendChild(f);
+  });
+
+  function fit() {
+    if (document.body.classList.contains('overview')) return;
+    const s = Math.min(window.innerWidth / 1320, window.innerHeight / 760);
+    deck.style.transform = 'scale(' + s + ')';
+  }
+
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle('active', k === i));
+    counter.textContent = (i + 1) + ' / ' + slides.length;
+    progress.style.width = ((i + 1) / slides.length * 100) + '%';
+    const sp = slides[i].querySelector('.speaker');
+    notesBody.innerHTML = sp ? sp.innerHTML : '<p>노트 없음</p>';
+    try { history.replaceState(null, '', '#' + (i + 1)); } catch (e) {}
+  }
+
+  function toggleOverview() {
+    const on = document.body.classList.toggle('overview');
+    if (!on) { fit(); show(i); }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (document.body.classList.contains('overview')) {
+      if (k === 'o' || k === 'O' || k === 'Escape') toggleOverview();
+      return;
+    }
+    if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); show(i + 1); }
+    else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); show(i - 1); }
+    else if (k === 'Home') show(0);
+    else if (k === 'End') show(slides.length - 1);
+    else if (k === 'n' || k === 'N') notes.classList.toggle('show');
+    else if (k === 'o' || k === 'O') toggleOverview();
+    else if (k === 'f' || k === 'F') {
+      if (!document.fullscreenElement) document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+      else document.exitFullscreen && document.exitFullscreen();
+    }
+  });
+
+  slides.forEach((s, k) => s.addEventListener('click', () => {
+    if (document.body.classList.contains('overview')) { i = k; toggleOverview(); }
+  }));
+  document.getElementById('prev').onclick = () => show(i - 1);
+  document.getElementById('next').onclick = () => show(i + 1);
+  document.getElementById('notes-btn').onclick = () => notes.classList.toggle('show');
+  window.addEventListener('resize', fit);
+  window.addEventListener('hashchange', () => {
+    const n = parseInt((location.hash || '').slice(1), 10);
+    if (!isNaN(n) && n - 1 !== i) show(n - 1);
+  });
+
+  const start = parseInt((location.hash || '').slice(1), 10);
+  fit();
+  show(isNaN(start) ? 0 : start - 1);
+})();
+</script>
+</body>
+</html>
