@@ -2,7 +2,7 @@
 
 > 분야: AI/SW 심화 · 컴퓨터 비전 · 학습시간: 80시간 · 필수
 >
-> 과제 명세 원문: [docs/A3-2.pdf](docs/A3-2.pdf) · 한계 분석 보고서: [report.md](report.md) · 공부 순서와 개념 정리: [STUDY.md](STUDY.md) · 발표 슬라이드: [docs/presentation.html](docs/presentation.html)
+> 한계 분석 보고서: [report.md](report.md) · 공부 순서와 개념 정리: [STUDY.md](STUDY.md) · 발표 슬라이드: [docs/presentation.html](docs/presentation.html)
 
 ## 목차
 
@@ -268,7 +268,7 @@ Walk1 영상의 바닥 픽셀 (172, 152)를 흑백으로 바꿔 학습률 0.005�
 
 ##### ⑥ 과제 명세상 써도 되나: 된다
 
-명세([docs/A3-2.pdf](docs/A3-2.pdf))의 해당 문장과 이 저장소를 맞춰 보면 다음과 같다.
+명세의 해당 문장과 이 저장소를 맞춰 보면 다음과 같다.
 
 | 명세 | 이 저장소 | 판단 |
 |---|---|---|
@@ -1187,7 +1187,7 @@ codyssey_A3-2/
 ├── logs/  results/  figures/   # 실행 결과 (저장소에 포함)
 ├── data/                   # 영상과 이미지 (git 제외, 스크립트로 받음)
 ├── outputs/                # 스냅샷, 결과 영상 (git 제외)
-├── report.md  STUDY.md  docs/A3-2.pdf  docs/dataset_survey.md  docs/presentation.html(발표 슬라이드)
+├── report.md  STUDY.md  docs/dataset_survey.md  docs/presentation.html(발표 슬라이드)
 └── pyproject.toml  requirements.txt  uv.lock
 ```
 
@@ -1412,7 +1412,7 @@ uv run --with scipy --with filterpy python experiments/exp_framework_compare.py
 
 ### 참고 자료
 
-- 과제 명세: [docs/A3-2.pdf](docs/A3-2.pdf)
+- 과제 명세: Codyssey 과제 원문 (저장소에 올리지 않음)
 - CAVIAR 데이터셋: [Test Case Scenarios 페이지](https://homepages.inf.ed.ac.uk/rbf/CAVIARDATA1/)
 
 **원 논문** (인용과 풀이는 본문 각 단계의 "원 논문에서" 소제목, 목록과 위치는 [관련 논문](#관련-논문))
